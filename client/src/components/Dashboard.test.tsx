@@ -331,6 +331,80 @@ describe('Place details', () => {
             });
         };
 
+        // Like renderVisits, but each visit call waits for release(), so a test can look at focus mid-save.
+        const renderHeldVisits = (start: object = {}) => {
+            let release: () => void = () => {};
+            const held = () => new Promise<void>(resolve => { release = resolve; });
+            let current = place(1, start);
+            const rendered = renderDashboard(null, () => [current], {
+                'POST /api/places/1/visit': async (body) => {
+                    await held();
+                    return (current = { ...current, visited: true, visited_on: (body as { visited_on: string }).visited_on });
+                },
+                'DELETE /api/places/1/visit': async () => {
+                    await held();
+                    return (current = { ...current, visited: false, visited_on: null });
+                },
+            });
+            return { ...rendered, release: () => release() };
+        };
+        const escapeClosesDrawer = async () => {
+            fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+            await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        };
+
+        it('keeps focus on the visit button while and after a picked date saves, so Escape still closes the drawer', async () => {
+            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
+            const drawer = within(await openMarker('Place 1'));
+            const visitButton = drawer.getByRole('button', { name: 'Visited' });
+            visitButton.focus();
+            fireEvent.click(visitButton);
+            const day = await screen.findByLabelText('1 March 2024');
+            day.focus(); // a keyboard user's Enter lands on the focused day
+            fireEvent.click(day);
+
+            await vi.waitFor(() => expect(count('POST', '/api/places/1/visit')).toBe(1));
+            await vi.waitFor(() => expect(visitButton).toHaveFocus()); // during the save
+            release();
+            expect(await drawer.findByText('Visited Mar 1, 2024')).toBeInTheDocument();
+            expect(drawer.getByRole('button', { name: 'Visited' })).toHaveFocus();
+            await escapeClosesDrawer();
+        });
+
+        it('keeps focus on the same button after Mark not visited, now labelled Mark visited', async () => {
+            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
+            const drawer = within(await openMarker('Place 1'));
+            const visitButton = drawer.getByRole('button', { name: 'Visited' });
+            visitButton.focus();
+            fireEvent.click(visitButton);
+            const clear = (await screen.findByText('Mark not visited')).closest('button')!;
+            clear.focus();
+            fireEvent.click(clear);
+
+            await vi.waitFor(() => expect(count('DELETE', '/api/places/1/visit')).toBe(1));
+            await vi.waitFor(() => expect(visitButton).toHaveFocus()); // during the save
+            release();
+            await vi.waitFor(() => expect(visitButton).toHaveAccessibleName('Mark visited'));
+            expect(visitButton).toHaveFocus(); // the same button, relabelled
+            await escapeClosesDrawer();
+        });
+
+        it('keeps focus on the button after a one-tap Mark visited, and ignores a second tap while saving', async () => {
+            const { release, count } = renderHeldVisits();
+            const drawer = within(await openMarker('Place 1'));
+            const visitButton = drawer.getByRole('button', { name: 'Mark visited' });
+            visitButton.focus();
+            fireEvent.click(visitButton);
+            await vi.waitFor(() => expect(count('POST', '/api/places/1/visit')).toBe(1));
+            expect(visitButton).toHaveFocus(); // during the save
+            fireEvent.click(visitButton);
+
+            release();
+            await vi.waitFor(() => expect(drawer.getByRole('button', { name: 'Visited' })).toHaveFocus());
+            expect(count('POST', '/api/places/1/visit')).toBe(1);
+            await escapeClosesDrawer();
+        });
+
         it('marks a place visited today in one tap and shows the badge without a reload', async () => {
             const { calls, count } = renderVisits();
             const drawer = within(await openMarker('Place 1'));
