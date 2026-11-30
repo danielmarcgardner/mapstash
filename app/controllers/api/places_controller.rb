@@ -65,7 +65,8 @@ module Api
     def owned!(scope, ids, attribute)
       ids = ids.compact_blank.map(&:to_s).uniq
       records = scope.where(id: ids).to_a
-      return records.index_by { |record| record.id.to_s }.values_at(*ids) if records.size == ids.size
+      # Sorted, not looked up by id: an id the database reads as a number ("01") still matches its record.
+      return records.sort_by { |record| ids.index(record.id.to_s) || ids.size } if records.size == ids.size
 
       @place.errors.add(attribute, "must all belong to you")
       raise ActiveRecord::RecordInvalid, @place

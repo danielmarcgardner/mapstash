@@ -335,6 +335,14 @@ RSpec.describe "Places", type: :request do
       expect(shown_tag_names(response.parsed_body["id"])).to eq(%w[Mango Zoo])
     end
 
+    it "accepts an id the database reads as a number, like \"01\", instead of failing with a 500" do
+      post "/api/places", params: { place: { title: "New", lat: 1, lng: 2, tag_ids: [ "0#{mango.id}" ] } }.to_json,
+                          headers: auth_headers(user)
+
+      expect(response).to have_http_status(:created)
+      expect(tag_names).to eq(%w[Mango])
+    end
+
     it "keeps the added order on update, answers the same as a later GET, and appends a new tag last" do
       extra = user.tags.create!(name: "Banana")
       patch "/api/places/#{place.id}", params: { place: { tag_ids: [ extra.id, apple.id, zoo.id, mango.id ] } }.to_json,
