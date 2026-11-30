@@ -61,11 +61,12 @@ module Api
       render json: @place, status: status
     end
 
-    # Records for ids the current user owns; any unknown or foreign id is a 422.
+    # Records for ids the current user owns, in the order the ids were sent; any unknown or foreign id is a 422.
     def owned!(scope, ids, attribute)
       ids = ids.compact_blank.map(&:to_s).uniq
       records = scope.where(id: ids).to_a
-      return records if records.size == ids.size
+      # Sorted, not looked up by id: an id the database reads as a number ("01") still matches its record.
+      return records.sort_by { |record| ids.index(record.id.to_s) || ids.size } if records.size == ids.size
 
       @place.errors.add(attribute, "must all belong to you")
       raise ActiveRecord::RecordInvalid, @place

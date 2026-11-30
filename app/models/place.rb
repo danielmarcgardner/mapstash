@@ -30,7 +30,8 @@
 class Place < ApplicationRecord
   belongs_to :user
   has_many :list_places, dependent: :destroy
-  has_many :place_tags, dependent: :destroy
+  # Tags come back in the order they were added to the place (join row id); the first one colors the map pin.
+  has_many :place_tags, -> { order(:id) }, dependent: :destroy
   has_many :lists, through: :list_places
   has_many :tags, through: :place_tags
 
