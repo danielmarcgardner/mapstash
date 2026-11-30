@@ -113,7 +113,8 @@ const PlaceDetail = ({ place, onClose, onEdit }: Props) => {
                                 <Button
                                     color="green" variant="light" aria-busy={busy}
                                     rightSection={busy && <Loader size="xs" color="green" />}
-                                    onClick={() => (shown.visited_on ? setPickingDate(o => !o) : visitOn(today))}
+                                    // While saving it ignores clicks: reopening the picker mid-save would leave it flagged open after it hides.
+                                    onClick={() => !busy && (shown.visited_on ? setPickingDate(o => !o) : visitOn(today))}
                                 >
                                     {shown.visited_on ? "Visited" : "Mark visited"}
                                 </Button>

@@ -389,6 +389,23 @@ describe('Place details', () => {
             await escapeClosesDrawer();
         });
 
+        it("won't reopen the picker while Mark not visited saves, so Escape still closes the drawer afterwards", async () => {
+            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
+            const drawer = within(await openMarker('Place 1'));
+            const visitButton = drawer.getByRole('button', { name: 'Visited' });
+            visitButton.focus();
+            fireEvent.click(visitButton);
+            fireEvent.click((await screen.findByText('Mark not visited')).closest('button')!);
+            await vi.waitFor(() => expect(count('DELETE', '/api/places/1/visit')).toBe(1));
+
+            fireEvent.click(visitButton); // mid-save: must not reopen the picker (it finishes closing instead)
+            await vi.waitFor(() => expect(screen.queryByLabelText('4 March 2024')).not.toBeInTheDocument());
+
+            release();
+            await vi.waitFor(() => expect(visitButton).toHaveAccessibleName('Mark visited'));
+            await escapeClosesDrawer();
+        });
+
         it('keeps focus on the button after a one-tap Mark visited, and ignores a second tap while saving', async () => {
             const { release, count } = renderHeldVisits();
             const drawer = within(await openMarker('Place 1'));
