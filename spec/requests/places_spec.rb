@@ -299,6 +299,62 @@ RSpec.describe "Places", type: :request do
     end
   end
 
+  describe "tag order" do
+    let(:user) { create(:user) }
+    # Id order (Zoo, Apple, Mango), name order (Apple, Mango, Zoo) and added order (Mango, Zoo, Apple) all differ.
+    let!(:zoo) { user.tags.create!(name: "Zoo") }
+    let!(:apple) { user.tags.create!(name: "Apple") }
+    let!(:mango) { user.tags.create!(name: "Mango") }
+    let(:place) do
+      create(:place, user: user).tap { |p| [ mango, zoo, apple ].each { |tag| PlaceTag.create!(place: p, tag: tag) } }
+    end
+    let(:added_order) { %w[Mango Zoo Apple] }
+
+    def tag_names(body = response.parsed_body)
+      body["tags"].map { |t| t["name"] }
+    end
+
+    def shown_tag_names(id)
+      get "/api/places/#{id}", headers: auth_headers(user)
+      tag_names
+    end
+
+    it "lists a place's tags in the order they were added, on index and show" do
+      place
+      get "/api/places", headers: auth_headers(user)
+      expect(tag_names(response.parsed_body.first)).to eq(added_order)
+      expect(shown_tag_names(place.id)).to eq(added_order)
+    end
+
+    it "stores tags in the order sent on create, and answers in that order" do
+      post "/api/places", params: { place: { title: "New", lat: 1, lng: 2, tag_ids: [ mango.id, zoo.id ] } }.to_json,
+                          headers: auth_headers(user)
+
+      expect(response).to have_http_status(:created)
+      expect(tag_names).to eq(%w[Mango Zoo])
+      expect(shown_tag_names(response.parsed_body["id"])).to eq(%w[Mango Zoo])
+    end
+
+    it "keeps the added order on update, answers the same as a later GET, and appends a new tag last" do
+      extra = user.tags.create!(name: "Banana")
+      patch "/api/places/#{place.id}", params: { place: { tag_ids: [ extra.id, apple.id, zoo.id, mango.id ] } }.to_json,
+                                       headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(tag_names).to eq(%w[Mango Zoo Apple Banana])
+      expect(shown_tag_names(place.id)).to eq(%w[Mango Zoo Apple Banana])
+    end
+
+    it "returns the same order from the place tag and visit endpoints, with a newly added tag last" do
+      extra = user.tags.create!(name: "Banana")
+      post "/api/places/#{place.id}/tags", params: { tag_id: extra.id }.to_json, headers: auth_headers(user)
+      expect(tag_names).to eq(%w[Mango Zoo Apple Banana])
+
+      post "/api/places/#{place.id}/visit", params: {}.to_json, headers: auth_headers(user)
+      expect(tag_names).to eq(%w[Mango Zoo Apple Banana])
+    end
+  end
+
   describe "GET /api/places filters" do
     let(:user) { create(:user) }
     let(:other) { create(:user) }
