@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Drawer, Group, Popover, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Drawer, Group, Loader, Popover, Stack, Text } from "@mantine/core";
 import { DatePicker } from "@mantine/dates";
 import dayjs from "dayjs";
 import { useClearVisitedMutation, useDeletePlaceMutation, useMarkVisitedMutation } from "../state/api/placeApi";
@@ -55,7 +55,9 @@ const PlaceDetail = ({ place, onClose, onEdit }: Props) => {
 
     // The client sends its own local date, so "today" is the user's today, not the server's UTC one.
     const today = dayjs().format('YYYY-MM-DD');
+    const busy = marking || clearing;
     const updateVisit = async (call: () => Promise<unknown>) => {
+        if (busy) return; // the button stays enabled while saving (so it keeps focus), so ignore repeat clicks
         setVisitError(false);
         setPickingDate(false);
         try {
@@ -105,29 +107,31 @@ const PlaceDetail = ({ place, onClose, onEdit }: Props) => {
 
                     <Group grow>
                         <Button variant="default" onClick={onEdit}>Edit</Button>
-                        {shown.visited_on ? (
-                            <Popover opened={pickingDate} onChange={setPickingDate} position="bottom-end" shadow="md" trapFocus returnFocus>
-                                <Popover.Target>
-                                    <Button color="green" variant="light" onClick={() => setPickingDate(o => !o)} loading={marking || clearing}>
-                                        Visited
-                                    </Button>
-                                </Popover.Target>
-                                <Popover.Dropdown>
-                                    <Stack gap="xs">
-                                        <DatePicker
-                                            value={shown.visited_on}
-                                            defaultDate={shown.visited_on}
-                                            maxDate={today}
-                                            onChange={date => date && visitOn(date)}
-                                            ariaLabels={{ previousMonth: 'Previous month', nextMonth: 'Next month' }}
-                                        />
-                                        <Button variant="subtle" color="gray" onClick={unvisit}>Mark not visited</Button>
-                                    </Stack>
-                                </Popover.Dropdown>
-                            </Popover>
-                        ) : (
-                            <Button color="green" variant="light" onClick={() => visitOn(today)} loading={marking}>Mark visited</Button>
-                        )}
+                        {/* One button for both states, never disabled, so keyboard focus survives saving and the label flip. */}
+                        <Popover opened={pickingDate && !!shown.visited_on} onChange={setPickingDate} position="bottom-end" shadow="md" trapFocus returnFocus>
+                            <Popover.Target>
+                                <Button
+                                    color="green" variant="light" aria-busy={busy}
+                                    rightSection={busy && <Loader size="xs" color="green" />}
+                                    // While saving it ignores clicks: reopening the picker mid-save would leave it flagged open after it hides.
+                                    onClick={() => !busy && (shown.visited_on ? setPickingDate(o => !o) : visitOn(today))}
+                                >
+                                    {shown.visited_on ? "Visited" : "Mark visited"}
+                                </Button>
+                            </Popover.Target>
+                            <Popover.Dropdown>
+                                <Stack gap="xs">
+                                    <DatePicker
+                                        value={shown.visited_on}
+                                        defaultDate={shown.visited_on ?? undefined}
+                                        maxDate={today}
+                                        onChange={date => date && visitOn(date)}
+                                        ariaLabels={{ previousMonth: 'Previous month', nextMonth: 'Next month' }}
+                                    />
+                                    <Button variant="subtle" color="gray" onClick={unvisit}>Mark not visited</Button>
+                                </Stack>
+                            </Popover.Dropdown>
+                        </Popover>
                     </Group>
                     {visitError && <Alert color="red" role="alert">Couldn't update the visit. Please try again.</Alert>}
                     {error && <Alert color="red" role="alert">Couldn't delete this place. Please try again.</Alert>}
