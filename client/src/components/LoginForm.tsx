@@ -1,18 +1,20 @@
 import { TextInput, PasswordInput, Button, Alert, Anchor } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { useState, useMemo } from 'react';
 import { useLoginMutation } from '../state/api/authApi';
 import { loginSuccess } from '../state/slices/authSlice';
 import AuthLayout from './AuthLayout';
-import { HOME, SIGNUP } from '../constants/routes';
+import { SIGNUP } from '../constants/routes';
+import { returnPath } from '../returnPath';
 import type { AuthError } from '../types/user';
 
 export default function Login() {
     const [login, loginStatus] = useLoginMutation();
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const location = useLocation();
     const [submitError, setSubmitError] = useState<string | null>(null);
     const { isLoading } = loginStatus;
 
@@ -28,8 +30,9 @@ export default function Login() {
         },
     });
 
-    const navigateToSignup = useMemo(() => () => navigate(SIGNUP), [navigate]);
-    const navigateToHome = useMemo(() => () => navigate(HOME), [navigate]);
+    // Switching screens keeps the page saved by ProtectedRoute; a successful login or sign-up returns to it.
+    const navigateToSignup = useMemo(() => () => navigate(SIGNUP, { state: location.state }), [navigate, location.state]);
+    const navigateBack = useMemo(() => () => navigate(returnPath(location.state), { replace: true }), [navigate, location.state]);
     const onAnchorClick = (e: React.MouseEvent) => {
         e.preventDefault();
         navigateToSignup();
@@ -40,7 +43,7 @@ export default function Login() {
         try {
             const result = await login(values).unwrap();
             dispatch(loginSuccess(result));
-            navigateToHome();
+            navigateBack();
         } catch (err) {
             setSubmitError((err as { data?: AuthError })?.data?.errors?.join(' ') || 'Login failed');
         }

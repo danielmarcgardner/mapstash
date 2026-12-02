@@ -44,6 +44,8 @@ describe('ProtectedRoute', () => {
         stubFetch({ 'GET /api/users/me': () => jsonResponse(401, { errors: ['revoked token'] }) });
         renderProtected();
         expect(await screen.findByText('Login page')).toBeInTheDocument();
+        // Saves the page asked for, so logging back in returns there.
+        expect(screen.getByTestId('login-page')).toHaveAttribute('data-from', '/');
     });
 
     it('sends the user to /login when a later request gets a 401', async () => {

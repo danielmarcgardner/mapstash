@@ -1,12 +1,13 @@
 import { TextInput, PasswordInput, Button, Alert, Anchor } from '@mantine/core';
 import { useDispatch } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
 import { useForm } from '@mantine/form';
 import { loginSuccess } from '../state/slices/authSlice';
 import { useSignupMutation } from '../state/api/authApi';
 import AuthLayout from './AuthLayout';
-import { HOME, LOGIN } from '../constants/routes';
+import { LOGIN } from '../constants/routes';
+import { returnPath } from '../returnPath';
 import type { AuthError } from '../types/user';
 
 export default function Signup() {
@@ -14,6 +15,7 @@ export default function Signup() {
     const { isLoading } = signupStatus;
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const location = useLocation();
     const [submitError, setSubmitError] = useState<string | null>(null);
 
     const form = useForm({
@@ -31,8 +33,9 @@ export default function Signup() {
         },
     });
 
-    const navigateToLogin = useMemo(() => () => navigate(LOGIN), [navigate]);
-    const navigateToHome = useMemo(() => () => navigate(HOME), [navigate]);
+    // Switching screens keeps the page saved by ProtectedRoute; a successful login or sign-up returns to it.
+    const navigateToLogin = useMemo(() => () => navigate(LOGIN, { state: location.state }), [navigate, location.state]);
+    const navigateBack = useMemo(() => () => navigate(returnPath(location.state), { replace: true }), [navigate, location.state]);
 
     const onAnchorClick = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -44,7 +47,7 @@ export default function Signup() {
         try {
             const result = await signup(values).unwrap();
             dispatch(loginSuccess(result));
-            navigateToHome();
+            navigateBack();
         } catch (err) {
             setSubmitError((err as { data?: AuthError })?.data?.errors?.join(' ') || 'Signup failed');
         }
