@@ -8,7 +8,8 @@ import SideBar from "./SideBar";
 import PlaceDetail from "./PlaceDetail";
 import PlaceForm from "./PlaceForm";
 import { useGetPlacesQuery } from "../state/api/placeApi";
-import type { Place, VisitedFilter } from "../types/place";
+import type { Place } from "../types/place";
+import { useMapFilters } from "../hooks/useMapFilters";
 import { darken, readableOn } from "../tagColors";
 
 const DEFAULT_CENTER = { lat: 33.7501, lng: -84.3885 }; // Atlanta
@@ -139,9 +140,7 @@ const MapOverlay = ({ children, alert = false }: { children: React.ReactNode; al
 );
 
 const Dashboard = () => {
-    const [tagFilter, setTagFilter] = useState<number[]>([]);
-    const [listFilter, setListFilter] = useState<number | null>(null);
-    const [visitedFilter, setVisitedFilter] = useState<VisitedFilter>('all');
+    const { tagFilter, setTagFilter, listFilter, setListFilter, visitedFilter, setVisitedFilter } = useMapFilters();
     const filtered = tagFilter.length > 0 || listFilter !== null || visitedFilter !== 'all';
     const { data: places, isLoading, isFetching, isError, isSuccess } = useGetPlacesQuery(
         filtered ? {

@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { jsonResponse, stubFetch, type Route } from '../test/fetchStub';
@@ -96,7 +97,7 @@ const lists = [
     { id: 8, title: 'Brunch', description: null, places_count: 0, place_ids: [] },
 ];
 
-const renderDashboard = (places: unknown, placesRoute: Route = () => places, extraRoutes: Parameters<typeof stubFetch>[0] = {}, ui: ReactNode = <Dashboard />) => {
+const renderDashboard = (places: unknown, placesRoute: Route = () => places, extraRoutes: Parameters<typeof stubFetch>[0] = {}, ui: ReactNode = <Dashboard />, path = '/') => {
     const { calls, count } = stubFetch({
         'GET /api/places': placesRoute,
         'GET /api/tags': () => [],
@@ -104,7 +105,7 @@ const renderDashboard = (places: unknown, placesRoute: Route = () => places, ext
         'GET /api/users/me': () => ({ id: 1, email: 'a@b.co', first_name: 'A', last_name: 'B' }),
         ...extraRoutes,
     });
-    const store = renderWithStore(ui);
+    const store = renderWithStore(ui, undefined, path);
     return { store, calls, count };
 };
 
@@ -1327,5 +1328,77 @@ describe('Phone layout', () => {
         fireEvent.click(await screen.findByTestId('marker'));
         const drawer = await screen.findByRole('dialog');
         expect(drawer.closest('.mantine-Drawer-root')).toHaveStyle({ '--drawer-size': '100%' });
+    });
+});
+
+describe('Filters in the URL', () => {
+    const coffee = { id: 1, name: 'Coffee', color: '#ff8800' };
+    const bar = { id: 2, name: 'Bar', color: '#000000' };
+    const allPlaces = [
+        place(1, { tags: [coffee], list_ids: [7], visited: true, visited_on: '2024-03-04' }),
+        place(2, { tags: [bar], list_ids: [7] }),
+        place(3, { tags: [coffee] }),
+    ];
+    // Answers like the API: any of tag_ids, in list_id, visited or not.
+    const placesFor = (_body: unknown, url: URL) => {
+        const tagIds = url.searchParams.getAll('tag_ids[]').map(Number);
+        const listId = Number(url.searchParams.get('list_id'));
+        const v = url.searchParams.get('visited');
+        return allPlaces.filter(p => (!tagIds.length || (p.tags as { id: number }[]).some(t => tagIds.includes(t.id)))
+            && (!listId || p.list_ids.includes(listId))
+            && (v === null || p.visited === (v === 'true')));
+    };
+    // Shows the router's current query string and how it got there, for the tests to read.
+    const LocationProbe = () => {
+        const { search } = useLocation();
+        return <output data-testid="location" data-nav={useNavigationType()}>{search}</output>;
+    };
+    const renderAt = (path: string) => renderDashboard(null, placesFor, {
+        'GET /api/tags': () => [{ ...coffee, places_count: 2 }, { ...bar, places_count: 1 }],
+    }, <><Dashboard /><LocationProbe /></>, path);
+    const search = () => screen.getByTestId('location').textContent;
+    const placeQueries = (calls: { method: string; path: string; query: string }[]) =>
+        calls.filter(c => c.method === 'GET' && c.path === '/api/places').map(c => c.query);
+    const button = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+
+    it('writes the chosen filters to the URL without adding history entries', async () => {
+        renderAt('/');
+        fireEvent.click(await button('Coffee'));
+        fireEvent.click(await button('Bar'));
+        fireEvent.click(await button('Date night'));
+        fireEvent.click(await screen.findByRole('radio', { name: /^To visit/ }));
+
+        await vi.waitFor(() => expect(search()).toBe('?tags=1&tags=2&lists=7&visited=to-visit'));
+        expect(screen.getByTestId('location')).toHaveAttribute('data-nav', 'REPLACE');
+    });
+
+    it('applies the filters in the URL when the page opens, as after a refresh', async () => {
+        const { calls } = renderAt('/?tags=1&lists=7&visited=visited');
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
+        expect(screen.getByTestId('marker')).toHaveAttribute('title', 'Place 1');
+        expect(placeQueries(calls)).toContain('?tag_ids[]=1&list_id=7&visited=true');
+        expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
+        expect(await button('Date night')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('radio', { name: /^Visited/ })).toBeChecked();
+    });
+
+    it('drops tags, lists and visited values the user does not have from the URL', async () => {
+        renderAt('/?tags=1&tags=999&tags=abc&lists=555&visited=bogus');
+        await vi.waitFor(() => expect(search()).toBe('?tags=1'));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
+        expect(await button('Date night')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('radio', { name: /^All/ })).toBeChecked();
+    });
+
+    it('removes cleared filters from the URL', async () => {
+        renderAt('/?tags=1&lists=7&visited=to-visit');
+        expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+        fireEvent.click(await button('Date night'));
+        fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+
+        await vi.waitFor(() => expect(search()).toBe(''));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
     });
 });
