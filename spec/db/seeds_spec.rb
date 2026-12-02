@@ -61,6 +61,51 @@ RSpec.describe "db/seeds.rb", type: :request do
     expect(visited.pluck(:visited_on)).to all(be <= Date.current)
   end
 
+  # Same YIQ brightness rule as readableOn in client/src/tagColors.ts: >= 150 takes a dark ✓.
+  def pale?(hex)
+    r, g, b = hex.delete("#").scan(/../).map(&:hex)
+    (299 * r + 587 * g + 114 * b) / 1000.0 >= 150
+  end
+
+  it "gives seeded tags varied colors, at least one pale and one dark" do
+    seed
+
+    colors = seed_user.tags.pluck(:color)
+    expect(colors).not_to include(Tag.column_defaults["color"])
+    expect(colors.uniq.size).to be >= 8
+    expect(colors.map { |c| pale?(c) }).to include(true, false)
+  end
+
+  it "colors the two visited places' pins so one takes a dark ✓ and the other a white one" do
+    seed
+
+    first_color = ->(title) { seed_user.places.find_by!(title: title).tags.first.color }
+    expect(pale?(first_color.call("Sammys Sandwich Shop"))).to be(true)
+    expect(pale?(first_color.call("Trip to Dahlonega"))).to be(false)
+  end
+
+  it "recolors seed tags still on the default color and keeps colors that were changed" do
+    # CI's db:prepare has already seeded the test database, so the seed user and tags may exist.
+    user = User.find_by(email: "test@example.com") || create(:user, email: "test@example.com", password: "12345678")
+    coffee = user.tags.find_or_create_by!(name: "Coffee")
+    coffee.update!(color: Tag.column_defaults["color"])
+    hike = user.tags.find_or_create_by!(name: "Hike")
+    hike.update!(color: "#000000")
+
+    seed
+
+    expect(coffee.reload.color).not_to eq(Tag.column_defaults["color"])
+    expect(hike.reload.color).to eq("#000000")
+  end
+
+  it "changes no colors when run twice" do
+    seed
+    first = seed_user.tags.order(:name).pluck(:name, :color)
+    seed
+
+    expect(seed_user.tags.order(:name).pluck(:name, :color)).to eq(first)
+  end
+
   it "only uses the seed user's own tags and lists when another user has the same names" do
     other = create(:user)
     other.tags.create!(name: "Family Friendly")

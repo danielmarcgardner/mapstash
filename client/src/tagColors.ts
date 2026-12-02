@@ -1,4 +1,5 @@
 // Saturated colors that stand out on the map and keep a white pin glyph readable.
+// db/seeds.rb keeps a copy for seeded tags; update both together.
 export const TAG_PALETTE = [
     "#e03131", // red
     "#1971c2", // blue
