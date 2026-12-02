@@ -46,7 +46,7 @@ export const useMapFilters = () => {
     const { data: lists } = useGetListsQuery();
     useEffect(() => {
         if (!tags || !lists) return;
-        const current = new URLSearchParams(latest.current);
+        const current = new URLSearchParams(raw);
         const next = new URLSearchParams(current);
         const keep = (key: string, known: { id: number }[]) => {
             if (!current.has(key)) return;
