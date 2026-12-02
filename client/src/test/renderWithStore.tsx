@@ -6,13 +6,13 @@ import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeStore } from '../state/store';
 
-// Renders `ui` at "/" with a real store, plus a /login route to assert redirects against.
-export const renderWithStore = (ui: ReactNode, store = makeStore()) => {
+// Renders `ui` at `path` (default "/") with a real store, plus a /login route to assert redirects against.
+export const renderWithStore = (ui: ReactNode, store = makeStore(), path = '/') => {
     render(
         <MantineProvider>
             <Notifications />
             <Provider store={store}>
-                <MemoryRouter initialEntries={['/']}>
+                <MemoryRouter initialEntries={[path]}>
                     <Routes>
                         <Route path="/login" element={<div>Login page</div>} />
                         <Route path="/*" element={ui} />
