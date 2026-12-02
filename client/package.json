@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@googlemaps/markerclusterer": "^2.6.2",
+    "@ionic/react": "^9.0.15",
+    "@ionic/react-router": "^9.0.15",
     "@mantine/core": "^8.1.1",
     "@mantine/dates": "^8.1.1",
     "@mantine/form": "^8.1.1",
@@ -23,11 +25,12 @@
     "@tailwindcss/vite": "^4.1.10",
     "@vis.gl/react-google-maps": "^1.10.2",
     "dayjs": "^1.11.23",
+    "ionicons": "^8.1.1",
     "lucide-react": "^0.515.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-redux": "^9.2.0",
-    "react-router-dom": "^7.6.2"
+    "react-router-dom": "^6.30.6"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

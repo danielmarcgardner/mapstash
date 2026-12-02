@@ -14,7 +14,7 @@ export const renderWithStore = (ui: ReactNode, store = makeStore(), path = '/') 
         <MantineProvider>
             <Notifications />
             <Provider store={store}>
-                <MemoryRouter initialEntries={[path]}>
+                <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                     <Routes>
                         <Route path="/login" element={<LoginPage />} />
                         <Route path="/*" element={ui} />

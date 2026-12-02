@@ -28,13 +28,11 @@ const renderApp = (path: string) => {
     render(
         <MantineProvider>
             <Provider store={makeStore()}>
-                <MemoryRouter initialEntries={[path]}>
+                <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                     <Routes>
                         <Route path="/login" element={<LoginForm />} />
                         <Route path="/signup" element={<SignUpForm />} />
-                        <Route element={<ProtectedRoute />}>
-                            <Route path="/" element={<Probe />} />
-                        </Route>
+                        <Route path="/" element={<ProtectedRoute><Probe /></ProtectedRoute>} />
                     </Routes>
                 </MemoryRouter>
             </Provider>
@@ -92,6 +90,8 @@ describe('returnPath', () => {
         ['a non-string', { from: 42 }],
         ['no saved page', undefined],
         ['an empty state', {}],
+        ['the login page', { from: '/login' }],
+        ['the sign-up page', { from: '/signup?x=1' }],
     ])('falls back to / for %s', (_name, state) => {
         expect(returnPath(state)).toBe('/');
     });
