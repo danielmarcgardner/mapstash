@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1368,7 +1368,7 @@ describe('Filters in the URL', () => {
         fireEvent.click(await button('Date night'));
         fireEvent.click(await screen.findByRole('radio', { name: /^To visit/ }));
 
-        await vi.waitFor(() => expect(search()).toBe('?tags=1&tags=2&lists=7&visited=to-visit'));
+        await vi.waitFor(() => expect(search()).toBe('?tags=1,2&lists=7&visited=to-visit'));
         expect(screen.getByTestId('location')).toHaveAttribute('data-nav', 'REPLACE');
     });
 
@@ -1383,11 +1383,29 @@ describe('Filters in the URL', () => {
     });
 
     it('drops tags, lists and visited values the user does not have from the URL', async () => {
-        renderAt('/?tags=1&tags=999&tags=abc&lists=555&visited=bogus');
+        renderAt('/?tags=1,999,abc&lists=555&visited=bogus');
         await vi.waitFor(() => expect(search()).toBe('?tags=1'));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
         expect(await button('Date night')).toHaveAttribute('aria-pressed', 'false');
         expect(screen.getByRole('radio', { name: /^All/ })).toBeChecked();
+    });
+
+    it('keeps both changes when two filters change before a re-render', async () => {
+        renderAt('/');
+        const coffeeButton = await button('Coffee');
+        const listButton = await button('Date night');
+        act(() => {
+            coffeeButton.click();
+            listButton.click();
+        });
+        await vi.waitFor(() => expect(search()).toBe('?tags=1&lists=7'));
+    });
+
+    it('reads an encoded comma list, as a pasted or shared link may have', async () => {
+        renderAt('/?tags=1%2C2');
+        expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
+        expect(await button('Bar')).toHaveAttribute('aria-pressed', 'true');
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
     });
 
     it('removes cleared filters from the URL', async () => {
