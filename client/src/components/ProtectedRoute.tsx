@@ -5,6 +5,7 @@ import { useGetCurrentUserQuery } from '../state/api/authApi';
 import { loginSuccess } from '../state/slices/authSlice';
 import type { RootState } from '../state/store';
 import FullPageLoader from '../components/FullPageLoader';
+import { LOGIN } from '../constants/routes';
 
 export default function ProtectedRoute() {
     const token = useSelector((state: RootState) => state.auth.token);
@@ -29,7 +30,7 @@ export default function ProtectedRoute() {
     // A 401 already cleared the token in baseApi, so this redirect covers expired and revoked tokens.
     // The page asked for rides along, so logging in returns there (see returnPath).
     if (!token) {
-        return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+        return <Navigate to={LOGIN} replace state={{ from: location.pathname + location.search }} />;
     }
 
     if (isLoading) {
