@@ -13,11 +13,8 @@ import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import '@mantine/dates/styles.css';
 import { theme } from './theme.ts';
-// Ionic's required CSS, then our colour variables. Mantine stays the provider until every screen is converted.
-import '@ionic/react/css/core.css';
-import '@ionic/react/css/normalize.css';
-import '@ionic/react/css/structure.css';
-import '@ionic/react/css/typography.css';
+// Ionic's required CSS is imported in index.css, layered under Tailwind's utilities. Mantine stays the provider
+// until every screen is converted.
 import './theme/variables.css';
 
 setupIonicReact();
