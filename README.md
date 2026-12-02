@@ -55,6 +55,12 @@ make check
 ```
 This runs RuboCop, Brakeman and RSpec in the backend container, then ESLint, `tsc` and Vitest in the frontend container: the same checks CI runs.
 
+## Client libraries
+
+The client uses Ionic (`@ionic/react`, `@ionic/react-router`) for its app shell and routing, with Mantine for screens not yet converted.
+
+**React Router is pinned to v6** (`react-router-dom` `^6.30`), because `@ionic/react-router` 9 supports only `>=6.4 <7`. The router runs with v7's `v7_startTransition` and `v7_relativeSplatPath` future flags, so behaviour matches v7. When `@ionic/react-router` supports React Router 7, move back to v7 and remove the `future` props in `client/src/App.tsx` and the test routers.
+
 ## Production (Render)
 
 The live app is **https://www.mapstash.fun** (`mapstash.fun` redirects to it), hosted on [Render](https://render.com) for about $13/month. Everything Render runs is defined in [`render.yaml`](render.yaml) (a Render Blueprint):

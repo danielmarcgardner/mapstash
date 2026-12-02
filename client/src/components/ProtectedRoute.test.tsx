@@ -20,9 +20,7 @@ const renderProtected = (child = <div>Dashboard</div>, token: string | null = 'a
     if (token) store.dispatch(loginSuccess({ user, token }));
     return renderWithStore(
         <Routes>
-            <Route element={<ProtectedRoute />}>
-                <Route index element={child} />
-            </Route>
+            <Route index element={<ProtectedRoute>{child}</ProtectedRoute>} />
         </Routes>,
         store,
     );

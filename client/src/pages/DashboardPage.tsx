@@ -1,8 +1,10 @@
+import { IonPage } from "@ionic/react";
 import Dashboard from "../components/Dashboard";
 
+// Card 52 moves the map into IonContent with the Ionic shell.
 const DashboardPage = () => (
-    <div>
+    <IonPage>
         <Dashboard />
-    </div>
+    </IonPage>
 );
 export default DashboardPage;

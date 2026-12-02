@@ -1,1 +1,8 @@
+/* Ionic's CSS sits in its own layer between Tailwind's base (preflight) and utilities: its resets still apply over
+   preflight, but Tailwind utility classes (padding, rounding on buttons, etc.) win over Ionic's normalize. */
+@layer theme, base, ionic, components, utilities;
+@import "@ionic/react/css/core.css" layer(ionic);
+@import "@ionic/react/css/normalize.css" layer(ionic);
+@import "@ionic/react/css/structure.css" layer(ionic);
+@import "@ionic/react/css/typography.css" layer(ionic);
 @import "tailwindcss";
