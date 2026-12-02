@@ -17,7 +17,18 @@ tag_names = [
   'Pet Friendly', 'Airbnb', 'Restaurant', 'Bar', 'Hotel', 'Museum', 'Park', 'Beach', 'Landmark', 'Shopping',
   'Nightlife'
 ]
-tags = tag_names.index_with { |name| user.tags.where("lower(name) = ?", name.downcase).first_or_create!(name: name) }
+# TAG_PALETTE from client/src/tagColors.ts, cycled. Foodie and Family Friendly are pale, so the visited Sammys
+# pin shows the dark ✓ and Dahlonega's (Urban Exploration) the white one.
+palette = %w[#e03131 #1971c2 #2f9e44 #e8590c #9c36b5 #0c8599 #c2255c #6741d9]
+pale = { 'Foodie' => '#ffd43b', 'Family Friendly' => '#99e9f2' }
+default_color = Tag.column_defaults['color']
+tags = tag_names.each_with_index.to_h do |name, i|
+  color = pale.fetch(name, palette[i % palette.size])
+  tag = user.tags.where("lower(name) = ?", name.downcase).first_or_create!(name: name, color: color)
+  # Recolor tags from before seeds set colors; a color someone changed is left alone.
+  tag.update!(color: color) if tag.color == default_color
+  [ name, tag ]
+end
 
 lists = {
   'Child Activities' => 'Good things to do with kids',
