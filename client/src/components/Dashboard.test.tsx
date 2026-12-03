@@ -923,9 +923,9 @@ describe('Tag filter and management', () => {
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
         expect(placeQueries(calls)).toEqual(['', '?tag_ids[]=1', '?tag_ids[]=1&tag_ids[]=2']);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Clear tags' }));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
-        expect(screen.queryByRole('button', { name: 'Clear filter' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Clear tags' })).not.toBeInTheDocument();
     });
 
     it("doesn't flash an empty state while a new filter loads", async () => {
@@ -1293,15 +1293,12 @@ describe('Phone layout', () => {
         expect(await screen.findByTestId('sidebar-menu')).toHaveAttribute('data-swipe-gesture', 'false');
     });
 
-    it('closes the menu after picking a list, but not a tag', async () => {
+    it('keeps the menu open after picking a tag or a list, which are multi-select', async () => {
         renderDashboard([place(1)], undefined, { 'GET /api/tags': () => [{ ...tag, places_count: 0 }] });
-        const close = menuClose;
-
         fireEvent.click(await screen.findByRole('button', { name: /^Coffee\b/ }));
-        expect(close).not.toHaveBeenCalled(); // tags are multi-select, so it stays open
-
         fireEvent.click(await screen.findByRole('button', { name: /^Brunch\b/ }));
-        expect(close).toHaveBeenCalledOnce();
+        await screen.findByRole('region', { name: 'Active filters' });
+        expect(menuClose).not.toHaveBeenCalled();
     });
 
     it('closes the menu after picking a visited filter', async () => {
@@ -1425,7 +1422,7 @@ describe('Filters in the URL', () => {
         renderAt('/?tags=1&lists=7&visited=to-visit');
         expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Clear tags' }));
         fireEvent.click(await button('Date night'));
         fireEvent.click(getSegmentButton(/^All/));
 
@@ -1491,6 +1488,7 @@ describe('Filter clarity', () => {
         fireEvent.click(await button('Brunch'));
         await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Coffee \d+$/ })).toHaveAccessibleName('Coffee 1'));
         expect(await button('Bar')).toHaveAccessibleName('Bar 1');
+        expect(await button('Date night')).toHaveAccessibleName('Date night 2');
 
         // Visited too: the only Brunch place is visited, so "To visit" now has 0, and every tag drops to 0.
         fireEvent.click(await findSegmentButton(/^To visit/));

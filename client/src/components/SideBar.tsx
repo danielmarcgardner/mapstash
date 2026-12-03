@@ -103,7 +103,7 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
             <div className="flex items-center justify-between mb-1">
                 <h2 className="text-base font-semibold">Tags</h2>
                 {tagFilter.length > 0 && (
-                    <button type="button" onClick={() => onTagFilterChange([])} className="text-xs text-blue-600 cursor-pointer">Clear filter</button>
+                    <button type="button" onClick={() => onTagFilterChange([])} className="text-xs text-blue-600 cursor-pointer">Clear tags</button>
                 )}
             </div>
             {tagFilter.length > 1 && <p className="text-xs text-gray-500 mb-1">Places with any of these tags</p>}

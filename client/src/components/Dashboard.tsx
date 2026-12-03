@@ -169,8 +169,8 @@ const Dashboard = () => {
     const selectedPlace = mappable.find(p => p.id === selectedId)
         ?? allPlaces?.find((p): p is MappablePlace => p.id === selectedId && p.lat !== null && p.lng !== null);
     const [formPlace, setFormPlace] = useState<Place | "new" | null>(null);
-    // On a phone the menu covers the map, so close it once a choice should show on the map. On desktop the split pane
-    // keeps it open and this does nothing.
+    // On a phone the menu covers the map, so close it once a choice should show on the map: a visited filter or a save.
+    // Tags and lists are multi-select, so picking one leaves it open. On desktop the split pane keeps it open anyway.
     const menu = useRef<HTMLIonMenuElement>(null);
     const closeMenu = () => { void menu.current?.close(); };
 
@@ -180,7 +180,7 @@ const Dashboard = () => {
             <IonMenu ref={menu} menuId={SIDEBAR_MENU} contentId="main" swipeGesture={false} data-testid="sidebar-menu">
                 <SideBar
                     tagFilter={tagFilter} onTagFilterChange={setTagFilter}
-                    listFilter={listFilter} onListFilterChange={ids => { setListFilter(ids); closeMenu(); }}
+                    listFilter={listFilter} onListFilterChange={setListFilter}
                     visitedFilter={visitedFilter} onVisitedFilterChange={f => { setVisitedFilter(f); closeMenu(); }}
                 />
             </IonMenu>
