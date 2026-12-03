@@ -9,6 +9,13 @@ import ProtectedRoute from './ProtectedRoute';
 import { makeStore } from '../state/store';
 import { stubFetch } from '../test/fetchStub';
 import { returnPath } from '../returnPath';
+import { getIonButton } from '../test/ionic';
+
+// Ionic's inputs don't work in jsdom; the shared stand-ins keep their labels, values and errors.
+vi.mock('@ionic/react', async () => ({
+    ...(await vi.importActual<typeof import('@ionic/react')>('@ionic/react')),
+    ...(await vi.importActual<typeof import('../test/ionicStandIns')>('../test/ionicStandIns')),
+}));
 
 const user = { id: 1, email: 'a@b.co', first_name: 'A', last_name: 'B' };
 
@@ -43,7 +50,7 @@ const renderApp = (path: string) => {
 const logIn = async () => {
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    fireEvent.click(getIonButton('Log In'));
 };
 
 afterEach(() => {
@@ -67,7 +74,7 @@ describe('Returning to the original page after logging in', () => {
         fireEvent.change(screen.getByLabelText('Last Name'), { target: { value: 'Lovelace' } });
         fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } });
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Sign Up' }));
+        fireEvent.click(getIonButton('Sign Up'));
         expect(await screen.findByTestId('landed')).toHaveTextContent(filtered);
     });
 

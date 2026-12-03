@@ -1,4 +1,4 @@
-import { TextInput, PasswordInput, Button, Alert, Anchor } from '@mantine/core';
+import { IonButton, IonInput, IonInputPasswordToggle, IonSpinner } from '@ionic/react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
@@ -8,11 +8,11 @@ import { useSignupMutation } from '../state/api/authApi';
 import AuthLayout from './AuthLayout';
 import { LOGIN } from '../constants/routes';
 import { returnPath } from '../returnPath';
+import { ionField } from '../ionField';
 import type { AuthError } from '../types/user';
 
 export default function Signup() {
-    const [signup, signupStatus] = useSignupMutation();
-    const { isLoading } = signupStatus;
+    const [signup, { isLoading }] = useSignupMutation();
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
@@ -29,7 +29,7 @@ export default function Signup() {
             email: (value) => (/^\S+@\S+$/.test(value) ? null : 'Invalid email'),
             password: (value) => (value.length < 6 ? 'Password too short' : null),
             firstName: (value) => (value.trim() ? null : 'First name is required'),
-            lastName: (value) => (value.trim() ? null : 'Last name is required')
+            lastName: (value) => (value.trim() ? null : 'Last name is required'),
         },
     });
 
@@ -37,12 +37,8 @@ export default function Signup() {
     const navigateToLogin = useMemo(() => () => navigate(LOGIN, { state: location.state }), [navigate, location.state]);
     const navigateBack = useMemo(() => () => navigate(returnPath(location.state), { replace: true }), [navigate, location.state]);
 
-    const onAnchorClick = (e: React.MouseEvent) => {
-        e.preventDefault();
-        navigateToLogin();
-    };  
-
     const handleSubmit = async (values: typeof form.values) => {
+        if (isLoading) return;
         setSubmitError(null);
         try {
             const result = await signup(values).unwrap();
@@ -52,48 +48,30 @@ export default function Signup() {
             setSubmitError((err as { data?: AuthError })?.data?.errors?.join(' ') || 'Signup failed');
         }
     };
+    const submit = form.onSubmit(handleSubmit);
 
     return (
-        <AuthLayout title="Sign Up" onSubmit={form.onSubmit(handleSubmit)}>
-            <TextInput
-                label="First Name"
-                placeholder="Joe"
-                {...form.getInputProps('firstName')}
-            />
-            <TextInput
-                label="Last Name"
-                placeholder="Smith"
-                {...form.getInputProps('lastName')}
-            />
+        <AuthLayout title="Sign Up" onSubmit={submit}>
+            <IonInput label="First Name" labelPlacement="floating" fill="outline" autocomplete="given-name"
+                placeholder="Joe" {...ionField(form, 'firstName')} />
+            <IonInput label="Last Name" labelPlacement="floating" fill="outline" autocomplete="family-name"
+                placeholder="Smith" {...ionField(form, 'lastName')} />
+            <IonInput label="Email" labelPlacement="floating" fill="outline" type="email" inputmode="email" autocomplete="email"
+                placeholder="you@example.com" {...ionField(form, 'email')} />
+            <IonInput label="Password" labelPlacement="floating" fill="outline" type="password" autocomplete="new-password"
+                {...ionField(form, 'password')}>
+                <IonInputPasswordToggle slot="end" />
+            </IonInput>
 
-            <TextInput
-                label="Email"
-                placeholder="you@example.com"
-                {...form.getInputProps('email')}
-            />
+            {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
 
-            <PasswordInput
-                label="Password"
-                placeholder="••••••••"
-                {...form.getInputProps('password')}
-            />
-
-            {submitError && (
-                <Alert color="red" radius="sm">
-                {submitError}
-                </Alert>
-            )}
-
-            <Button fullWidth type="submit" loading={isLoading}>
+            <IonButton expand="block" disabled={isLoading} onClick={() => submit()}>
+                {isLoading && <IonSpinner slot="start" name="crescent" />}
                 Sign Up
-            </Button>
-            <Anchor
-                onClick={onAnchorClick}
-                underline="hover"
-                className="text-center mt-4"
-            >
+            </IonButton>
+            <button type="button" onClick={navigateToLogin} className="text-center text-sm text-blue-600 hover:underline cursor-pointer">
                 Already have an account? Log in
-            </Anchor>
+            </button>
         </AuthLayout>
- 
-    )};
+    );
+}

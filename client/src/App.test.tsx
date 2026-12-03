@@ -6,6 +6,13 @@ import App from './App';
 import { makeStore } from './state/store';
 import { loginSuccess } from './state/slices/authSlice';
 import { stubFetch } from './test/fetchStub';
+import { findIonButton, getIonButton } from './test/ionic';
+
+// Ionic's inputs don't work in jsdom; the shared stand-ins keep their labels, values and errors.
+vi.mock('@ionic/react', async () => ({
+    ...(await vi.importActual<typeof import('@ionic/react')>('@ionic/react')),
+    ...(await vi.importActual<typeof import('./test/ionicStandIns')>('./test/ionicStandIns')),
+}));
 
 // The map needs Google Maps; these tests are about routing, so the dashboard is a marker.
 vi.mock('./components/Dashboard', () => ({ default: () => <div>Dashboard stub</div> }));
@@ -35,19 +42,19 @@ afterEach(() => {
 describe('App routing with Ionic', () => {
     it('sends a logged-out user at / to the login page', async () => {
         renderApp('/');
-        expect(await screen.findByRole('button', { name: 'Log In' })).toBeInTheDocument();
+        expect(await findIonButton('Log In')).toBeInTheDocument();
         expect(window.location.pathname).toBe('/login');
     });
 
     it('moves between login and sign up', async () => {
         renderApp('/login');
         fireEvent.click(await screen.findByText("Don't have an account? Sign up"));
-        expect(await screen.findByRole('button', { name: 'Sign Up' })).toBeInTheDocument();
+        expect(await findIonButton('Sign Up')).toBeInTheDocument();
         expect(window.location.pathname).toBe('/signup');
 
         fireEvent.click(screen.getByText('Already have an account? Log in'));
         await vi.waitFor(() => expect(window.location.pathname).toBe('/login'));
-        expect(await screen.findByRole('button', { name: 'Log In' })).toBeInTheDocument();
+        expect(await findIonButton('Log In')).toBeInTheDocument();
     });
 
     // Ionic keeps the dashboard page mounted after redirecting to /login, so this runs through the real outlet.
@@ -59,7 +66,7 @@ describe('App routing with Ionic', () => {
         });
         fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } });
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+        fireEvent.click(getIonButton('Log In'));
 
         await vi.waitFor(() => expect(window.location.pathname + window.location.search).toBe('/?tags=1,2&visited=to-visit'));
         expect(await screen.findByText('Dashboard stub')).toBeInTheDocument();

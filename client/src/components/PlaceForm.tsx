@@ -10,6 +10,7 @@ import { useCreateTagMutation, useGetTagsQuery } from "../state/api/tagApi";
 import { useGetListsQuery } from "../state/api/listApi";
 import { errorMessage } from "../state/api/errorMessage";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { ionField } from "../ionField";
 import type { CreatePlacePayload, Place } from "../types/place";
 import { nextTagColor } from "../tagColors";
 
@@ -68,17 +69,6 @@ const PlaceForm = ({ place, onClose, onSaved }: Props) => {
             link_url: (value) => (!value || isHttpUrl(value) ? null : "Enter an http(s) URL"),
         },
     });
-
-    // Binds a text field to the form; Ionic shows errorText only on an ion-invalid, ion-touched field.
-    const field = (name: "title" | "link_url" | "description" | "notes") => {
-        const error = form.errors[name] as string | undefined;
-        return {
-            value: form.values[name],
-            onIonInput: (e: CustomEvent<{ value?: string | null }>) => form.setFieldValue(name, e.detail.value ?? ""),
-            errorText: error,
-            className: error ? "ion-invalid ion-touched" : undefined,
-        };
-    };
 
     useEffect(() => {
         // Picking an option writes its label into the search box; don't search for it again.
@@ -222,7 +212,7 @@ const PlaceForm = ({ place, onClose, onSaved }: Props) => {
                             </div>
                         )}
                     </div>
-                    <IonInput label="Title" labelPlacement="stacked" fill="outline" {...field("title")} />
+                    <IonInput label="Title" labelPlacement="stacked" fill="outline" {...ionField(form, "title")} />
 
                     <div>
                         <p className="text-sm text-gray-700 mb-1">Tags</p>
@@ -276,9 +266,9 @@ const PlaceForm = ({ place, onClose, onSaved }: Props) => {
                         </div>
                     </div>
 
-                    <IonInput label="Link" labelPlacement="stacked" fill="outline" placeholder="https://www.instagram.com/reel/…" {...field("link_url")} />
-                    <IonTextarea label="Description" labelPlacement="stacked" fill="outline" autoGrow rows={2} {...field("description")} />
-                    <IonTextarea label="Notes" labelPlacement="stacked" fill="outline" autoGrow rows={2} {...field("notes")} />
+                    <IonInput label="Link" labelPlacement="stacked" fill="outline" placeholder="https://www.instagram.com/reel/…" {...ionField(form, "link_url")} />
+                    <IonTextarea label="Description" labelPlacement="stacked" fill="outline" autoGrow rows={2} {...ionField(form, "description")} />
+                    <IonTextarea label="Notes" labelPlacement="stacked" fill="outline" autoGrow rows={2} {...ionField(form, "notes")} />
 
                     {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
                     {/* Save lives in the toolbar, outside the form; this lets Enter in a field save, as before. */}
