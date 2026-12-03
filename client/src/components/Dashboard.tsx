@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, Loader, Paper, Text } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { IonContent, IonMenu, IonSpinner, IonSplitPane } from "@ionic/react";
 import { AdvancedMarker, APIProvider, Map as GoogleMap, Pin, useMap } from "@vis.gl/react-google-maps";
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
-import AppShellComponent from "./AppShell";
+import Header from "./Header";
 import SideBar from "./SideBar";
 import PlaceDetail from "./PlaceDetail";
 import PlaceForm from "./PlaceForm";
@@ -12,6 +11,7 @@ import type { Place } from "../types/place";
 import { useMapFilters } from "../hooks/useMapFilters";
 import { darken, readableOn } from "../tagColors";
 
+const MENU_ID = "sidebar";
 const DEFAULT_CENTER = { lat: 33.7501, lng: -84.3885 }; // Atlanta
 const SINGLE_PLACE_ZOOM = 14;
 // Advanced Markers need a Map ID; Google's demo ID works for development.
@@ -133,9 +133,9 @@ const ClusteredMarkers = ({ places, selectedId, onSelect }: { places: MappablePl
 
 const MapOverlay = ({ children, alert = false }: { children: React.ReactNode; alert?: boolean }) => (
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <Paper shadow="md" p="md" radius="md" className="pointer-events-auto text-center" role={alert ? "alert" : undefined}>
+        <div className="pointer-events-auto text-center bg-white rounded-md shadow-md p-4" role={alert ? "alert" : undefined}>
             {children}
-        </Paper>
+        </div>
     </div>
 );
 
@@ -161,19 +161,26 @@ const Dashboard = () => {
     const selectedPlace = mappable.find(p => p.id === selectedId)
         ?? allPlaces?.find((p): p is MappablePlace => p.id === selectedId && p.lat !== null && p.lng !== null);
     const [formPlace, setFormPlace] = useState<Place | "new" | null>(null);
-    // On a phone the navbar covers the map, so close it once a choice should show on the map.
-    const [navOpened, nav] = useDisclosure();
+    // On a phone the menu covers the map, so close it once a choice should show on the map. On desktop the split pane
+    // keeps it open and this does nothing.
+    const menu = useRef<HTMLIonMenuElement>(null);
+    const closeMenu = () => { void menu.current?.close(); };
 
     return (
-        <AppShellComponent onAddPlace={() => setFormPlace("new")} navOpened={navOpened} onToggleNav={nav.toggle}>
-            <SideBar
-                tagFilter={tagFilter} onTagFilterChange={setTagFilter}
-                listFilter={listFilter} onListFilterChange={id => { setListFilter(id); nav.close(); }}
-                visitedFilter={visitedFilter} onVisitedFilterChange={f => { setVisitedFilter(f); nav.close(); }}
-            />
+        <IonSplitPane contentId="main" when="md">
+            {/* No swipe gesture: on the map page a sideways pan must move the map, not open the menu. */}
+            <IonMenu ref={menu} menuId={MENU_ID} contentId="main" swipeGesture={false} data-testid="sidebar-menu">
+                <SideBar
+                    tagFilter={tagFilter} onTagFilterChange={setTagFilter}
+                    listFilter={listFilter} onListFilterChange={id => { setListFilter(id); closeMenu(); }}
+                    visitedFilter={visitedFilter} onVisitedFilterChange={f => { setVisitedFilter(f); closeMenu(); }}
+                />
+            </IonMenu>
 
-            <AppShell.Main className="p-0">
-                <div className="relative w-full h-[calc(100vh-60px)]">
+            <div id="main" className="ion-page">
+                <Header onAddPlace={() => setFormPlace("new")} />
+                <IonContent scrollY={false}>
+                <div className="relative w-full h-full">
                     <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
                         <GoogleMap mapId={MAP_ID} defaultCenter={DEFAULT_CENTER} defaultZoom={12} gestureHandling="greedy">
                             <ClusteredMarkers places={mappable} selectedId={selectedId} onSelect={setSelectedId} />
@@ -185,7 +192,7 @@ const Dashboard = () => {
                                 key={formPlace === "new" ? "new" : formPlace.id}
                                 place={formPlace === "new" ? undefined : formPlace}
                                 onClose={() => setFormPlace(null)}
-                                onSaved={saved => { setFormPlace(null); setSelectedId(saved.id); nav.close(); }}
+                                onSaved={saved => { setFormPlace(null); setSelectedId(saved.id); closeMenu(); }}
                             />
                         )}
                     </APIProvider>
@@ -194,31 +201,32 @@ const Dashboard = () => {
 
                     {isLoading && (
                         <MapOverlay>
-                            <Loader size="sm" mb="xs" />
-                            <Text size="sm">Loading your places…</Text>
+                            <IonSpinner name="crescent" />
+                            <p className="text-sm">Loading your places…</p>
                         </MapOverlay>
                     )}
                     {isError && (
                         <MapOverlay alert>
-                            <Text size="sm" c="red">Something went wrong. Please try again later.</Text>
+                            <p className="text-sm text-red-600">Something went wrong. Please try again later.</p>
                         </MapOverlay>
                     )}
                     {/* While a new filter loads, data is still the previous result, so wait before calling it empty. */}
                     {isSuccess && !isFetching && mappable.length === 0 && (
                         <MapOverlay>
                             {filtered ? (
-                                <Text fw={600}>No places match this filter</Text>
+                                <p className="font-semibold">No places match this filter</p>
                             ) : (
                                 <>
-                                    <Text fw={600}>No places yet</Text>
-                                    <Text size="sm" c="dimmed">Add your first place to see it on the map.</Text>
+                                    <p className="font-semibold">No places yet</p>
+                                    <p className="text-sm text-gray-500">Add your first place to see it on the map.</p>
                                 </>
                             )}
                         </MapOverlay>
                     )}
                 </div>
-            </AppShell.Main>
-        </AppShellComponent>
+                </IonContent>
+            </div>
+        </IonSplitPane>
     );
 };
 

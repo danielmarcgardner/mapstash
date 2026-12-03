@@ -5,7 +5,13 @@ import { setupIonicReact } from '@ionic/react';
 
 setupIonicReact();
 
-afterEach(cleanup);
+// Ionic moves overlays (popovers and their content) out of React's tree, so unmounting doesn't remove them, and a
+// later test could click a stale one. Once React has cleaned up, empty the page (one hook, because Vitest runs
+// afterEach hooks in reverse order).
+afterEach(() => {
+    cleanup();
+    document.body.innerHTML = '';
+});
 
 // jsdom has no matchMedia, and Mantine's color scheme needs it.
 window.matchMedia = (query: string) => ({

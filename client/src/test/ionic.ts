@@ -1,0 +1,18 @@
+import { screen } from '@testing-library/react';
+
+// Ionic renders its native buttons inside shadow DOM, so Testing Library can't see their roles or labels.
+// These find the Ionic host element by its visible (light DOM) text instead.
+
+// An <ion-button> by its text, e.g. "Add place".
+export const findIonButton = async (text: string) =>
+    (await screen.findByText(text)).closest('ion-button') as HTMLElement;
+
+// An <ion-segment-button> by its label, e.g. "Visited 1" or /^To visit/.
+export const findSegmentButton = async (label: string | RegExp) =>
+    (await screen.findByText(label)).closest('ion-segment-button') as HTMLElement;
+export const getSegmentButton = (label: string | RegExp) =>
+    screen.getByText(label).closest('ion-segment-button') as HTMLElement;
+
+// Whether a segment button is the selected one. Ionic's `value` props don't reach the elements in jsdom, so the
+// app marks the selected button with data-selected.
+export const isSegmentSelected = (button: HTMLElement) => button.getAttribute('data-selected') === 'true';
