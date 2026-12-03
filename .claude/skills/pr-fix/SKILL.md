@@ -16,7 +16,7 @@ This runs in the main session, not a fork, because it edits, commits and pushes 
 ## 1. Target
 `$ARGUMENTS` is a PR number or URL. Without one, use the current branch's PR: `gh pr view --json number -q .number`.
 
-- If there are uncommitted changes, stop and ask what to do with them.
+- If there are uncommitted changes (ignore untracked `.claude/worktrees/`), stop and ask what to do with them.
 - If the PR's head branch isn't checked out (`gh pr view N --json headRefName -q .headRefName` vs `git branch --show-current`), ask before switching: another session may be using this checkout, and a worktree is safer then. Once confirmed, run `gh pr checkout N`.
 - `git pull --ff-only` so you start from the pushed head.
 
@@ -51,7 +51,7 @@ Verify before you agree. A reviewer can be wrong too; a fix for a bug that doesn
 - Make the smallest change that addresses each finding. Don't refactor beyond it.
 - When a finding is about behaviour, add or adjust a test that would fail without the fix.
 - Run the same checks `/trello-check` runs: rubocop, brakeman and rspec in Docker, and client eslint and `tsc`. Follow its Docker notes: the `PATH` fix for `docker-credential-desktop`, and `DATABASE_URL` overridden to the test db for rspec.
-- For client changes, also run `docker-compose run --rm frontend sh -c "npm install --no-audit --no-fund && npx vitest run"` (the container's `node_modules` volume starts empty). Check its exit code and look for "Unhandled Errors" in the output, not just the pass count.
+- `/trello-check`'s client step includes vitest. Check its exit code and look for "Unhandled Errors" in the output, not just the pass count.
 - Never weaken or delete a test to get green. If a test looks wrong, ask the user.
 - If a check fails in a way you can't fix within the PR's scope, stop and report.
 
@@ -78,11 +78,13 @@ Post one comment. Write it to a file in your scratchpad, then `gh pr comment N -
 Use the short sha from `git rev-parse --short HEAD`. Put any non-user `@` handle in backticks.
 
 ## 6. Loop
-Run `/pr-review N`. It re-reviews the new head and checks the earlier findings. Its report ends by suggesting `/pr-fix`; you're already running it, so just carry on. Go back to step 2 with `n + 1`.
+If this round committed nothing (every finding was declined), stop here: a re-review of the same code would only post a duplicate review.
+
+Otherwise run `/pr-review N`. It re-reviews the new head, checks the earlier findings and skips the ones you declined. Its report ends by suggesting `/pr-fix`; you're already running it, so just carry on. Go back to step 2 with `n + 1`.
 
 Stop when:
 - the new review has nothing left to act on (no findings, or only ones already declined), or
-- 3 rounds have run. Report what's left instead of starting a fourth. Never loop forever.
+- this run has done 3 rounds. The limit is per run (round numbers keep counting across runs in the PR comments); if the user starts `/pr-fix` again afterwards, it gets 3 more. Report what's left instead of starting a fourth. Never loop forever.
 
 Also stop and report if CI (`gh pr checks N`) fails in a way you can't fix within the PR's scope.
 
