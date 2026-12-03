@@ -1,4 +1,3 @@
-import { MantineProvider } from '@mantine/core';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
@@ -10,16 +9,14 @@ export const renderWithStore = (ui: ReactNode, store = makeStore(), path = '/') 
     // Stands in for the login screen; data-from is the page ProtectedRoute saved to return to.
     const LoginPage = () => <div data-testid="login-page" data-from={(useLocation().state as { from?: string } | null)?.from}>Login page</div>;
     render(
-        <MantineProvider>
-            <Provider store={store}>
-                <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                    <Routes>
-                        <Route path="/login" element={<LoginPage />} />
-                        <Route path="/*" element={ui} />
-                    </Routes>
-                </MemoryRouter>
-            </Provider>
-        </MantineProvider>,
+        <Provider store={store}>
+            <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <Routes>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/*" element={ui} />
+                </Routes>
+            </MemoryRouter>
+        </Provider>,
     );
     return store;
 };

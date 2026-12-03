@@ -57,7 +57,7 @@ This runs RuboCop, Brakeman and RSpec in the backend container, then ESLint, `ts
 
 ## Client libraries
 
-The client uses Ionic (`@ionic/react`, `@ionic/react-router`) for its app shell and routing, with Mantine for screens not yet converted.
+The client uses Ionic (`@ionic/react`, `@ionic/react-router`) for its components, app shell and routing, with Tailwind for layout.
 
 **React Router is pinned to v6** (`react-router-dom` `^6.30`), because `@ionic/react-router` 9 supports only `>=6.4 <7`. The router runs with v7's `v7_startTransition` and `v7_relativeSplatPath` future flags, so behaviour matches v7. When `@ionic/react-router` supports React Router 7, move back to v7 and remove the `future` props in `client/src/App.tsx` and the test routers.
 

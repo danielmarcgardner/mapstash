@@ -3,7 +3,7 @@ import {
     IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonTextarea, IonTitle, IonToolbar, useIonToast,
 } from "@ionic/react";
 import { add, checkmark, closeCircle } from "ionicons/icons";
-import { useForm } from "@mantine/form";
+import { useForm } from "../hooks/useForm";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useCreatePlaceMutation, useUpdatePlaceMutation } from "../state/api/placeApi";
 import { useCreateTagMutation, useGetTagsQuery } from "../state/api/tagApi";
@@ -198,7 +198,7 @@ const PlaceForm = ({ place, onClose, onSaved }: Props) => {
                     <div>
                         <IonInput ref={searchInput} label="Location" labelPlacement="stacked" fill="outline" placeholder="Search for a place"
                             value={search} onIonInput={e => setSearch(e.detail.value ?? "")}
-                            errorText={form.errors.lat as string | undefined} className={form.errors.lat ? "ion-invalid ion-touched" : undefined} />
+                            errorText={form.errors.lat} className={form.errors.lat ? "ion-invalid ion-touched" : undefined} />
                         {form.values.address && <p className="mt-1 text-xs text-gray-500">{form.values.address}</p>}
                         {showPredictions && (
                             <div role="listbox" aria-label="Locations" className="mt-1 rounded-md border border-gray-200">

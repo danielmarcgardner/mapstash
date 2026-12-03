@@ -1,4 +1,3 @@
-import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,11 +25,9 @@ const renderApp = (path: string, loggedIn = false) => {
     const store = makeStore();
     if (loggedIn) store.dispatch(loginSuccess({ user, token: 'abc' }));
     render(
-        <MantineProvider>
-            <Provider store={store}>
-                <App />
-            </Provider>
-        </MantineProvider>,
+        <Provider store={store}>
+            <App />
+        </Provider>,
     );
 };
 

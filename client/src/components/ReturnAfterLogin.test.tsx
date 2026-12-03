@@ -1,4 +1,3 @@
-import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -33,17 +32,15 @@ const renderApp = (path: string) => {
         'GET /api/users/me': () => user,
     });
     render(
-        <MantineProvider>
-            <Provider store={makeStore()}>
-                <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                    <Routes>
-                        <Route path="/login" element={<LoginForm />} />
-                        <Route path="/signup" element={<SignUpForm />} />
-                        <Route path="/" element={<ProtectedRoute><Probe /></ProtectedRoute>} />
-                    </Routes>
-                </MemoryRouter>
-            </Provider>
-        </MantineProvider>,
+        <Provider store={makeStore()}>
+            <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <Routes>
+                    <Route path="/login" element={<LoginForm />} />
+                    <Route path="/signup" element={<SignUpForm />} />
+                    <Route path="/" element={<ProtectedRoute><Probe /></ProtectedRoute>} />
+                </Routes>
+            </MemoryRouter>
+        </Provider>,
     );
 };
 
