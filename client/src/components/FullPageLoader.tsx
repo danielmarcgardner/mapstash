@@ -1,15 +1,9 @@
-import { Loader } from '@mantine/core';
+import { IonSpinner } from '@ionic/react';
 
 export default function FullPageLoader() {
     return (
-        <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100vh',
-            width: '100%',
-        }}>
-            <Loader size="xl" />
+        <div className="flex items-center justify-center h-screen w-full">
+            <IonSpinner name="crescent" aria-label="Loading" />
         </div>
     );
 }

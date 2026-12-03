@@ -1,4 +1,4 @@
-import { TextInput, PasswordInput, Button, Alert, Anchor } from '@mantine/core';
+import { IonButton, IonInput, IonInputPasswordToggle, IonSpinner } from '@ionic/react';
 import { useForm } from '@mantine/form';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
@@ -8,15 +8,15 @@ import { loginSuccess } from '../state/slices/authSlice';
 import AuthLayout from './AuthLayout';
 import { SIGNUP } from '../constants/routes';
 import { returnPath } from '../returnPath';
+import { ionField } from '../ionField';
 import type { AuthError } from '../types/user';
 
 export default function Login() {
-    const [login, loginStatus] = useLoginMutation();
+    const [login, { isLoading }] = useLoginMutation();
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
     const [submitError, setSubmitError] = useState<string | null>(null);
-    const { isLoading } = loginStatus;
 
     const form = useForm({
         initialValues: {
@@ -33,12 +33,9 @@ export default function Login() {
     // Switching screens keeps the page saved by ProtectedRoute; a successful login or sign-up returns to it.
     const navigateToSignup = useMemo(() => () => navigate(SIGNUP, { state: location.state }), [navigate, location.state]);
     const navigateBack = useMemo(() => () => navigate(returnPath(location.state), { replace: true }), [navigate, location.state]);
-    const onAnchorClick = (e: React.MouseEvent) => {
-        e.preventDefault();
-        navigateToSignup();
-    };  
 
     const handleSubmit = async (values: typeof form.values) => {
+        if (isLoading) return;
         setSubmitError(null);
         try {
             const result = await login(values).unwrap();
@@ -48,38 +45,26 @@ export default function Login() {
             setSubmitError((err as { data?: AuthError })?.data?.errors?.join(' ') || 'Login failed');
         }
     };
+    const submit = form.onSubmit(handleSubmit);
 
     return (
-        <AuthLayout title="Log In" onSubmit={form.onSubmit(handleSubmit)}>
-            <TextInput
-                label="Email"
-                placeholder="you@example.com"
-                {...form.getInputProps('email')}
-            />
+        <AuthLayout title="Log In" onSubmit={submit}>
+            <IonInput label="Email" labelPlacement="floating" fill="outline" type="email" inputmode="email" autocomplete="email"
+                placeholder="you@example.com" {...ionField(form, 'email')} />
+            <IonInput label="Password" labelPlacement="floating" fill="outline" type="password" autocomplete="current-password"
+                {...ionField(form, 'password')}>
+                <IonInputPasswordToggle slot="end" />
+            </IonInput>
 
-            <PasswordInput
-                label="Password"
-                placeholder="••••••••"
-                {...form.getInputProps('password')}
-            />
+            {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
 
-            {submitError && (
-                <Alert color="red" radius="sm">
-                    {submitError}
-                </Alert>
-            )}
-
-            <Button fullWidth type="submit"  loading={isLoading}>
+            <IonButton expand="block" disabled={isLoading} onClick={() => submit()}>
+                {isLoading && <IonSpinner slot="start" name="crescent" />}
                 Log In
-            </Button>
-            <Anchor
-                onClick={onAnchorClick}
-                underline="hover"
-                className="text-center mt-4"
-            >
+            </IonButton>
+            <button type="button" onClick={navigateToSignup} className="text-center text-sm text-blue-600 hover:underline cursor-pointer">
                 Don't have an account? Sign up
-            </Anchor>
+            </button>
         </AuthLayout>
     );
 }
-  
