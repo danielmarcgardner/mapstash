@@ -1,6 +1,6 @@
 ---
 name: trello-check
-description: Run mapstash's linters and tests in Docker (rubocop, brakeman, rspec, client eslint and tsc) to confirm nothing is broken before committing. Use after finishing work on a ticket, or for "run the checks", "lint and test", "make sure nothing is broken", /trello-check.
+description: Run mapstash's linters and tests in Docker (rubocop, brakeman, rspec, client eslint, tsc and vitest) to confirm nothing is broken before committing. Use after finishing work on a ticket, or for "run the checks", "lint and test", "make sure nothing is broken", /trello-check.
 ---
 
 # Trello Check
