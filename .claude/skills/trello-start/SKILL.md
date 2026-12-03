@@ -35,7 +35,7 @@ Each Acceptance Criteria item maps to a spec or a named verification step.
 
 If the user rejects the plan or asks for changes, revise and present it again. Nothing below runs until they approve.
 
-Approving the plan starts chain mode. **Chain mode:** once the user approves the plan in `/trello-start`, the ticket runs straight through `/trello-check` → `/trello-commit` → `/trello-pr` → `/pr-review` without asking between steps. Stop and ask only when a step fails in a way you can't fix within the ticket's scope, or when a decision is genuinely the user's (ambiguous files to stage, a test that looks wrong, a failing check that exists on the parent too).
+Approving the plan starts chain mode. **Chain mode:** once the user approves the plan in `/trello-start`, the ticket runs straight through `/trello-check` → `/trello-commit` → `/trello-pr` → `/pr-review` → `/pr-fix` without asking between steps. Stop and ask only when a step fails in a way you can't fix within the ticket's scope, or when a decision is genuinely the user's (ambiguous files to stage, a test that looks wrong, a failing check that exists on the parent too).
 
 ## 4. Move to In Progress (background agent)
 On approval, spawn another background `haiku` agent the same way, with the In Progress list ARI.

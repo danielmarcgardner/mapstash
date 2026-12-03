@@ -35,3 +35,6 @@
 # Local skill-creator test cases and runs (kept locally, not committed)
 .claude/skills/*-workspace/
 .claude/skills/*/evals/
+
+# Worktrees made by Claude Code sessions and agents
+/.claude/worktrees/

@@ -31,7 +31,7 @@ git show FETCH_HEAD:<path> # full file at the PR's head
 ```
 Read each changed file in full, then the code it connects to: the model and serializer behind a controller, routes, the RTK Query slice a component calls, the specs. Most real bugs sit where the diff meets code it didn't change, so a review of the diff alone misses them. Read the PR description and its `Trello:` card (with `trelloReadCard` `get`) so you judge the change against what it was meant to do.
 
-If an earlier review from this agent exists (`gh api repos/danielmarcgardner/mapstash/pulls/N/reviews`, body starting with `## ✅` or `## ❌` and containing "by review agent"), this is a re-review. Check each earlier blocker against the new code and say which ones are resolved. Don't repeat comments on lines that haven't changed.
+If an earlier review from this agent exists (`gh api repos/danielmarcgardner/mapstash/pulls/N/reviews`, body starting with `## ✅` or `## ❌` and containing "by review agent"), this is a re-review. Check each earlier blocker against the new code and say which ones are resolved. Don't repeat comments on lines that haven't changed. Also read the author's `## Review fixes (round n)` comments (`gh api repos/danielmarcgardner/mapstash/issues/N/comments`), which `/pr-fix` posts: don't raise a finding again that was **declined** there unless you can show the reason is wrong, and then say why in the comment. List declined findings you accept under "Declined (n)" in the body so they don't count as open.
 
 ## 3. Review
 Read `references/checklist.md`; it lists what tends to go wrong in this stack and this codebase. Use it as a lens, not a form to fill in. Consider each area:
@@ -117,4 +117,4 @@ If the PR body has a `Trello:` card URL and this isn't a dry run, call the Trell
 The card stays where it is. Whoever merges the PR moves it.
 
 ## 8. Report
-Your final message is returned to the session that invoked you. Include the verdict, the number of findings by severity, the blocking findings as one line each with `path:line`, the review URL, and whether the Trello comment was posted. If changes were requested, end with: "Want me to fix the blocking findings on the branch?" The calling session relays the report and fixes only when the user asks.
+Your final message is returned to the session that invoked you. Include the verdict, the number of findings by severity, the blocking findings as one line each with `path:line`, the review URL, and whether the Trello comment was posted. If there are any findings, end with: "Run `/pr-fix <N>` to address the findings." In chain mode, the calling session runs `/pr-fix <N>` itself; otherwise it relays the report and runs it only when the user asks.

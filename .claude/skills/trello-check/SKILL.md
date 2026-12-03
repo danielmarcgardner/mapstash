@@ -1,6 +1,6 @@
 ---
 name: trello-check
-description: Run mapstash's linters and tests in Docker (rubocop, brakeman, rspec, client eslint and tsc) to confirm nothing is broken before committing. Use after finishing work on a ticket, or for "run the checks", "lint and test", "make sure nothing is broken", /trello-check.
+description: Run mapstash's linters and tests in Docker (rubocop, brakeman, rspec, client eslint, tsc and vitest) to confirm nothing is broken before committing. Use after finishing work on a ticket, or for "run the checks", "lint and test", "make sure nothing is broken", /trello-check.
 ---
 
 # Trello Check
@@ -28,8 +28,9 @@ docker-compose run --rm -e RAILS_ENV=test \
   -e DATABASE_URL=postgres://postgres:postgres@db:5432/mapstash_test \
   backend sh -c "bin/rails db:prepare && bundle exec rspec"
 
-# Client lint + typecheck
-docker-compose run --rm frontend sh -c "npm install --no-audit --no-fund && npm run lint && npx tsc -b"
+# Client lint, typecheck and tests (CI runs all three). Check vitest's exit code and look for
+# "Unhandled Errors": a run can report every test passed and still fail on one.
+docker-compose run --rm frontend sh -c "npm install --no-audit --no-fund && npm run lint && npx tsc -b && npx vitest run"
 ```
 
 The first run may be slow while images build and gems and npm packages install.
