@@ -3,15 +3,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react';
 import { Provider } from 'react-redux';
-import { MantineProvider } from '@mantine/core';
 import { setupIonicReact } from '@ionic/react';
 import { store } from './state/store';
 import './index.css'
 import App from './App.tsx'
-import '@mantine/core/styles.css';
-import { theme } from './theme.ts';
-// Ionic's required CSS is imported in index.css, layered under Tailwind's utilities. Mantine stays the provider
-// until every screen is converted.
+// Ionic's required CSS is imported in index.css, layered under Tailwind's utilities.
 import './theme/variables.css';
 
 setupIonicReact();
@@ -24,10 +20,8 @@ createRoot(document.getElementById('root')!, {
   onRecoverableError: Sentry.reactErrorHandler(),
 }).render(
   <StrictMode>
-    <MantineProvider theme={theme}>
-      <Provider store={store}>
-        <App />
-      </Provider>
-    </MantineProvider>
+    <Provider store={store}>
+      <App />
+    </Provider>
   </StrictMode>,
 );

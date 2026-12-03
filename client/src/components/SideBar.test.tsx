@@ -1,4 +1,3 @@
-import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { act, type ReactNode } from 'react';
@@ -33,12 +32,10 @@ afterEach(() => vi.unstubAllGlobals());
 const renderSideBar = (onVisitedFilterChange = vi.fn()) => {
     const store = makeStore();
     render(
-        <MantineProvider>
-            <Provider store={store}>
-                <SideBar tagFilter={[]} onTagFilterChange={() => {}} listFilter={[]} onListFilterChange={() => {}}
-                    visitedFilter="all" onVisitedFilterChange={onVisitedFilterChange} />
-            </Provider>
-        </MantineProvider>,
+        <Provider store={store}>
+            <SideBar tagFilter={[]} onTagFilterChange={() => {}} listFilter={[]} onListFilterChange={() => {}}
+                visitedFilter="all" onVisitedFilterChange={onVisitedFilterChange} />
+        </Provider>,
     );
     return store;
 };

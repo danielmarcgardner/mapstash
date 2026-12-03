@@ -7,7 +7,7 @@ setupIonicReact();
 
 afterEach(cleanup);
 
-// jsdom has no matchMedia, and Mantine's color scheme needs it.
+// jsdom has no matchMedia; useIsPhone reads it (phone-layout tests swap in their own).
 window.matchMedia = (query: string) => ({
     matches: false,
     media: query,
@@ -26,13 +26,3 @@ globalThis.Request = class extends NodeRequest {
         super(typeof input === 'string' ? new URL(input, window.location.href) : input, init);
     }
 };
-
-// jsdom has no ResizeObserver, and Mantine's ScrollArea needs it.
-globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-};
-
-// jsdom has no scrollIntoView, and Mantine's Combobox scrolls the active option into view.
-Element.prototype.scrollIntoView = () => {};

@@ -3,7 +3,7 @@ import {
     IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonTextarea, IonTitle, IonToolbar, useIonToast,
 } from "@ionic/react";
 import { add, checkmark, closeCircle } from "ionicons/icons";
-import { useForm } from "@mantine/form";
+import { useForm } from "../hooks/useForm";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useCreatePlaceMutation, useUpdatePlaceMutation } from "../state/api/placeApi";
 import { useCreateTagMutation, useGetTagsQuery } from "../state/api/tagApi";
