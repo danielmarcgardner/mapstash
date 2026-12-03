@@ -7,7 +7,7 @@ This lists what most often goes wrong in this stack. Use it as a lens. Every fin
 - Validation failures are rendered as `{ errors: record.errors.full_messages }` with `status: :unprocessable_content` (not `:unprocessable_entity`, which Rack deprecated).
 - JSON goes through serializers in `app/serializers` (active_model_serializers).
 - Auth is Devise + devise-jwt. The client sends `Authorization: Bearer` from `client/src/state/api/commonApi.ts` (`baseQuery`/`prepareHeaders`).
-- The client uses RTK Query slices in `client/src/state/api/*Api.ts`, Mantine UI and `@mantine/form`, with types in `client/src/types`.
+- The client uses RTK Query slices in `client/src/state/api/*Api.ts`, Ionic (`@ionic/react`) components with Tailwind for layout, and the local `useForm` hook (`client/src/hooks/useForm.ts`) bound to Ionic inputs through `ionField`, with types in `client/src/types`. Ionic inputs and overlays don't work in jsdom, so tests swap in `client/src/test/ionicStandIns.tsx`.
 - Specs are RSpec: request specs in `spec/requests`, model specs in `spec/models`.
 
 ## Rails
@@ -55,7 +55,7 @@ This lists what most often goes wrong in this stack. Use it as a lens. Every fin
 - `any`, `as` casts and non-null `!` that hide a real `undefined`. Payload types should match the serializer's output.
 
 **UX and accessibility**
-- Form inputs have labels (`label` prop on Mantine inputs). Icon-only buttons have `aria-label`.
+- Form inputs have labels (`label` on `IonInput`/`IonTextarea`, or `aria-label`). Icon-only buttons have `aria-label`; on an `IonButton` it moves into the shadow DOM, so prefer a native `<button>` where a test or screen reader needs the name.
 - Error and empty states exist. Nothing renders `undefined`.
 
 **Maintainability**

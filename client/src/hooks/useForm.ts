@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 type Errors<Values> = Partial<Record<keyof Values & string, string>>;
 type Validate<Values> = { [K in keyof Values]?: (value: Values[K], values: Values) => string | null };
 
-// Order-insensitive enough for this app's values: strings, numbers, nulls and arrays of them.
+// Deep equality for this app's values (strings, numbers, nulls and arrays of them). Array order counts, as in Mantine.
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // The small slice of @mantine/form this app used: values, submit-time validation, per-field errors and dirty checks.
