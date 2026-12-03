@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import { makeStore } from '../state/store';
@@ -6,6 +7,15 @@ import { loginSuccess } from '../state/slices/authSlice';
 import { jsonResponse, stubFetch } from '../test/fetchStub';
 import { renderWithStore } from '../test/renderWithStore';
 import { findIonButton } from '../test/ionic';
+
+// Ionic presents popovers through a global overlay stack that outlives each test in jsdom, so a later test's popover
+// never opens. The stand-in shows its content while isOpen, which is all Header relies on.
+vi.mock('@ionic/react', async () => {
+    const actual = await vi.importActual<typeof import('@ionic/react')>('@ionic/react');
+    const IonPopover = ({ isOpen, children }: { isOpen: boolean; children?: ReactNode }) =>
+        isOpen ? <div role="dialog" aria-label="Account">{children}</div> : null;
+    return { ...actual, IonPopover };
+});
 
 const user = { id: 1, email: 'a@b.co', first_name: 'ada', last_name: 'lovelace' };
 
@@ -69,4 +79,12 @@ describe('Header', () => {
         expect(onAddPlace).toHaveBeenCalledOnce();
     });
 
+
+    it('opens the account popover with Log out', async () => {
+        stubFetch({ 'GET /api/users/me': () => user });
+        renderHeader();
+        expect(screen.queryByText('Log out')).not.toBeInTheDocument();
+        fireEvent.click(await findIonButton('AL'));
+        expect(await screen.findByRole('dialog', { name: 'Account' })).toHaveTextContent('Log out');
+    });
 });
