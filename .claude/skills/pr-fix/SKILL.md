@@ -17,25 +17,24 @@ This runs in the main session, not a fork, because it edits, commits and pushes 
 `$ARGUMENTS` is a PR number or URL. Without one, use the current branch's PR: `gh pr view --json number -q .number`.
 
 - If there are uncommitted changes, stop and ask what to do with them.
-- If the PR's head branch isn't checked out (`gh pr view N --json headRefName -q .headRefName` vs `git branch --show-current`), run `gh pr checkout N`.
+- If the PR's head branch isn't checked out (`gh pr view N --json headRefName -q .headRefName` vs `git branch --show-current`), ask before switching: another session may be using this checkout, and a worktree is safer then. Once confirmed, run `gh pr checkout N`.
 - `git pull --ff-only` so you start from the pushed head.
-
-Set the round `n` to 1 plus the number of earlier `## Review fixes (round` comments (step 2).
 
 ## 2. Collect the findings
 ```bash
 # Reviews by the review agent; take the newest
 gh api repos/danielmarcgardner/mapstash/pulls/N/reviews --paginate \
-  --jq '[.[] | select((.body | test("^## (✅|❌)")) and (.body | contains("by review agent")))] | last | {id, body, html_url, commit_id}'
-# Its inline comments
+  | jq -s 'add | map(select((.body | test("^## (✅|❌)")) and (.body | contains("by review agent")))) | last | {id, body, html_url, commit_id}'
+# Its inline comments (line is null on outdated comments, so fall back)
 gh api repos/danielmarcgardner/mapstash/pulls/N/reviews/<id>/comments --paginate \
-  --jq '.[] | {path, line, body}'
+  --jq '.[] | {path, line: (.line // .original_line), body}'
 # This skill's earlier replies
 gh api repos/danielmarcgardner/mapstash/issues/N/comments --paginate \
   --jq '.[] | select(.body | startswith("## Review fixes (round")) | .body'
 ```
 - If there's no review-agent review yet, run `/pr-review N` first and collect again.
-- A finding is each inline comment, plus each `path:line` item in the review body, including those under "Outside this PR". Keep its severity (Blocking, Suggestion or Nit).
+- Set the round `n` to 1 plus the number of earlier `## Review fixes` comments.
+- A finding is each inline comment, plus each `path:line` item in the review body that isn't already an inline comment (the Blocking summary repeats them), including those under "Outside this PR". Keep its severity (Blocking, Suggestion or Nit).
 - Drop findings already marked **declined** in an earlier `## Review fixes` comment, unless the new review gives new evidence. Don't redo them.
 - If nothing is left, skip to step 7.
 
@@ -52,7 +51,7 @@ Verify before you agree. A reviewer can be wrong too; a fix for a bug that doesn
 - Make the smallest change that addresses each finding. Don't refactor beyond it.
 - When a finding is about behaviour, add or adjust a test that would fail without the fix.
 - Run the same checks `/trello-check` runs: rubocop, brakeman and rspec in Docker, and client eslint and `tsc`. Follow its Docker notes: the `PATH` fix for `docker-credential-desktop`, and `DATABASE_URL` overridden to the test db for rspec.
-- For client changes, also run `docker-compose run --rm frontend npx vitest run`. Check its exit code and look for "Unhandled Errors" in the output, not just the pass count.
+- For client changes, also run `docker-compose run --rm frontend sh -c "npm install --no-audit --no-fund && npx vitest run"` (the container's `node_modules` volume starts empty). Check its exit code and look for "Unhandled Errors" in the output, not just the pass count.
 - Never weaken or delete a test to get green. If a test looks wrong, ask the user.
 - If a check fails in a way you can't fix within the PR's scope, stop and report.
 
