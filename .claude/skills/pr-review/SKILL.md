@@ -117,4 +117,4 @@ If the PR body has a `Trello:` card URL and this isn't a dry run, call the Trell
 The card stays where it is. Whoever merges the PR moves it.
 
 ## 8. Report
-Your final message is returned to the session that invoked you. Include the verdict, the number of findings by severity, the blocking findings as one line each with `path:line`, the review URL, and whether the Trello comment was posted. If changes were requested, end with: "Want me to fix the blocking findings on the branch?" The calling session relays the report and fixes only when the user asks.
+Your final message is returned to the session that invoked you. Include the verdict, the number of findings by severity, the blocking findings as one line each with `path:line`, the review URL, and whether the Trello comment was posted. If there are any findings, end with: "Run `/pr-fix <N>` to address the findings." In chain mode, the calling session runs `/pr-fix <N>` itself; otherwise it relays the report and runs it only when the user asks.
