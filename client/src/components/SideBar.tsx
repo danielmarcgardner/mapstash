@@ -15,6 +15,7 @@ import { readableOn } from "../tagColors";
 import type { AppDispatch } from "../state/store";
 
 const LOAD_ERROR = 'Something went wrong. Please try again later.';
+const VISITED_VALUES: VisitedFilter[] = ['all', 'to-visit', 'visited'];
 
 type Props = {
     tagFilter: number[];
@@ -51,9 +52,11 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
             <IonRefresher slot="fixed" onIonRefresh={e => refreshData(dispatch, () => e.detail.complete())}>
                 <IonRefresherContent />
             </IonRefresher>
-            <IonSegment aria-label="Visited filter" value={visitedFilter} className="mb-3">
+            {/* ionChange covers keyboard (Enter/Space) and dragging the indicator; onClick also catches a tap on the
+                already-selected option, so the menu still closes on a phone. */}
+            <IonSegment aria-label="Visited filter" value={visitedFilter} className="mb-3"
+                onIonChange={e => VISITED_VALUES.includes(e.detail.value as VisitedFilter) && onVisitedFilterChange(e.detail.value as VisitedFilter)}>
                 {VISITED_OPTIONS.map(({ value, label, count }) => (
-                    // onClick, not the segment's ionChange, so a tap on the selected option still reaches us.
                     <IonSegmentButton key={value} value={value} data-selected={visitedFilter === value ? "true" : undefined} onClick={() => onVisitedFilterChange(value)}>
                         <IonLabel>{counted(label, count)}</IonLabel>
                     </IonSegmentButton>

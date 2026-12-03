@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGetCurrentUserQuery, useLogoutMutation } from '../state/api/authApi';
 import { endSession } from '../state/api/baseApi';
 import { LOGIN } from '../constants/routes';
+import { SIDEBAR_MENU } from '../constants/menus';
 
 type Props = { onAddPlace: () => void };
 
@@ -40,7 +41,7 @@ const Header = ({ onAddPlace }: Props) => {
             <IonToolbar>
                 <IonButtons slot="start">
                     {/* Shown only when the split pane has collapsed the sidebar into a menu (phones). */}
-                    <IonMenuButton menu="sidebar" autoHide />
+                    <IonMenuButton menu={SIDEBAR_MENU} autoHide />
                 </IonButtons>
                 <IonTitle>MapStash</IonTitle>
                 <div slot="end" className="hidden md:block w-64">

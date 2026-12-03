@@ -9,9 +9,9 @@ import PlaceForm from "./PlaceForm";
 import { useGetPlacesQuery } from "../state/api/placeApi";
 import type { Place } from "../types/place";
 import { useMapFilters } from "../hooks/useMapFilters";
+import { SIDEBAR_MENU } from "../constants/menus";
 import { darken, readableOn } from "../tagColors";
 
-const MENU_ID = "sidebar";
 const DEFAULT_CENTER = { lat: 33.7501, lng: -84.3885 }; // Atlanta
 const SINGLE_PLACE_ZOOM = 14;
 // Advanced Markers need a Map ID; Google's demo ID works for development.
@@ -169,7 +169,7 @@ const Dashboard = () => {
     return (
         <IonSplitPane contentId="main" when="md">
             {/* No swipe gesture: on the map page a sideways pan must move the map, not open the menu. */}
-            <IonMenu ref={menu} menuId={MENU_ID} contentId="main" swipeGesture={false} data-testid="sidebar-menu">
+            <IonMenu ref={menu} menuId={SIDEBAR_MENU} contentId="main" swipeGesture={false} data-testid="sidebar-menu">
                 <SideBar
                     tagFilter={tagFilter} onTagFilterChange={setTagFilter}
                     listFilter={listFilter} onListFilterChange={id => { setListFilter(id); closeMenu(); }}
