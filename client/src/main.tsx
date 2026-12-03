@@ -4,13 +4,11 @@ import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react';
 import { Provider } from 'react-redux';
 import { MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
 import { setupIonicReact } from '@ionic/react';
 import { store } from './state/store';
 import './index.css'
 import App from './App.tsx'
 import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
 import { theme } from './theme.ts';
 // Ionic's required CSS is imported in index.css, layered under Tailwind's utilities. Mantine stays the provider
 // until every screen is converted.
@@ -28,7 +26,6 @@ createRoot(document.getElementById('root')!, {
   <StrictMode>
     <MantineProvider theme={theme}>
       <Provider store={store}>
-        <Notifications />
         <App />
       </Provider>
     </MantineProvider>
