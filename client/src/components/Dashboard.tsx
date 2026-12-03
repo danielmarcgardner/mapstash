@@ -214,7 +214,13 @@ const Dashboard = () => {
                         )}
                     </APIProvider>
 
-                    <PlaceDetail place={selectedPlace} onClose={() => setSelectedId(null)} onEdit={() => setFormPlace(selectedPlace ?? null)} />
+                    {/* Hidden while the form is open, so its focus trap can't take focus from the form; it comes back after
+                        Cancel or Save. Its dismiss during that hand-off keeps the selection. */}
+                    <PlaceDetail
+                        place={formPlace ? undefined : selectedPlace}
+                        onClose={() => { if (!formPlace) setSelectedId(null); }}
+                        onEdit={() => setFormPlace(selectedPlace ?? null)}
+                    />
 
                     {isLoading && (
                         <MapOverlay>

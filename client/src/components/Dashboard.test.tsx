@@ -513,6 +513,18 @@ describe('Place form', () => {
         expect(await within(await screen.findByRole('dialog', { name: 'Place 1' })).findByText('Get the Cuban')).toBeInTheDocument();
     });
 
+    it('hides the details while editing and brings them back after Cancel', async () => {
+        renderDashboard([place(1)]);
+        fireEvent.click(await screen.findByTestId('marker'));
+        await screen.findByRole('dialog', { name: 'Place 1' });
+        fireEvent.click(await findIonButton('Edit'));
+        await screen.findByLabelText('Notes');
+        expect(screen.queryByRole('dialog', { name: 'Place 1' })).not.toBeInTheDocument();
+
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit place' })).getByRole('button', { name: 'Cancel' }));
+        expect(await screen.findByRole('dialog', { name: 'Place 1' })).toBeInTheDocument();
+    });
+
     it('shows the API error in the form and stays open', async () => {
         renderDashboard([], undefined, {
             'POST /api/places': () => jsonResponse(422, { errors: ["Title can't be blank"] }),
