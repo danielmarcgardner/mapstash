@@ -408,6 +408,24 @@ RSpec.describe "Places", type: :request do
       expect(ids_for("list_id=#{favorites.id}")).to eq([ listed.id ])
     end
 
+    it "returns places in any of several lists given as list_id[], without duplicates" do
+      weekend = user.lists.create!(title: "Weekend")
+      in_both = place_with(lists: [ favorites, weekend ], created_at: 1.day.ago)
+      weekend_only = place_with(lists: [ weekend ], created_at: 2.days.ago)
+      favorites_only = place_with(lists: [ favorites ], created_at: 3.days.ago)
+      place_with
+
+      expect(ids_for("list_id[]=#{favorites.id}&list_id[]=#{weekend.id}")).to eq([ in_both.id, weekend_only.id, favorites_only.id ])
+    end
+
+    it "ignores another user's list among several list_id[] values" do
+      listed = place_with(lists: [ favorites ])
+      foreign_list = other.lists.create!(title: "Theirs")
+      create(:place, user: other).tap { |p| p.lists << foreign_list }
+
+      expect(ids_for("list_id[]=#{favorites.id}&list_id[]=#{foreign_list.id}")).to eq([ listed.id ])
+    end
+
     it "requires both when tag_ids and list_id are given" do
       match = place_with(tags: [ coffee ], lists: [ favorites ])
       place_with(tags: [ coffee ])

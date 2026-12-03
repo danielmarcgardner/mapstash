@@ -3,10 +3,13 @@ import { IonContent, IonMenu, IonSpinner, IonSplitPane } from "@ionic/react";
 import { AdvancedMarker, APIProvider, Map as GoogleMap, Pin, useMap } from "@vis.gl/react-google-maps";
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import Header from "./Header";
+import ActiveFilters from "./ActiveFilters";
 import SideBar from "./SideBar";
 import PlaceDetail from "./PlaceDetail";
 import PlaceForm from "./PlaceForm";
 import { useGetPlacesQuery } from "../state/api/placeApi";
+import { useGetTagsQuery } from "../state/api/tagApi";
+import { useGetListsQuery } from "../state/api/listApi";
 import type { Place } from "../types/place";
 import { useMapFilters } from "../hooks/useMapFilters";
 import { SIDEBAR_MENU } from "../constants/menus";
@@ -102,8 +105,8 @@ const useRevealSelected = (clusterer: MarkerClusterer | null, markers: MarkersBy
     }, [map, clusterer, markers, selectedId]);
 };
 
-const PlaceMarker = ({ place, clusterer, markers, onSelect }: {
-    place: MappablePlace; clusterer: MarkerClusterer | null; markers: MarkersById; onSelect: (id: number) => void;
+const PlaceMarker = ({ place, clusterer, markers, onSelect, tagFilter }: {
+    place: MappablePlace; clusterer: MarkerClusterer | null; markers: MarkersById; onSelect: (id: number) => void; tagFilter: number[];
 }) => {
     const { id } = place;
     // Stable per clusterer, so re-renders don't remove and re-add the marker.
@@ -113,7 +116,8 @@ const PlaceMarker = ({ place, clusterer, markers, onSelect }: {
         markers.set(id, marker);
         return () => { clusterer.removeMarker(marker); markers.delete(id); };
     }, [clusterer, markers, id]);
-    const color = place.tags[0]?.color;
+    // With a tag filter on, the pin takes the colour of a tag in the filter, so it matches why it's shown.
+    const color = (place.tags.find(t => tagFilter.includes(t.id)) ?? place.tags[0])?.color;
     // A visited pin keeps its color and swaps the dot for a ✓ that reads on it (Google's default red takes white).
     const glyphColor = place.visited ? (color ? readableOn(color) : "#ffffff") : color && "#ffffff";
     return (
@@ -124,11 +128,13 @@ const PlaceMarker = ({ place, clusterer, markers, onSelect }: {
     );
 };
 
-const ClusteredMarkers = ({ places, selectedId, onSelect }: { places: MappablePlace[]; selectedId: number | null; onSelect: (id: number) => void }) => {
+const ClusteredMarkers = ({ places, selectedId, onSelect, tagFilter }: {
+    places: MappablePlace[]; selectedId: number | null; onSelect: (id: number) => void; tagFilter: number[];
+}) => {
     const clusterer = useClusterer();
     const markers = useRef<MarkersById>(new Map()).current;
     useRevealSelected(clusterer, markers, selectedId);
-    return places.map(place => <PlaceMarker key={place.id} place={place} clusterer={clusterer} markers={markers} onSelect={onSelect} />);
+    return places.map(place => <PlaceMarker key={place.id} place={place} clusterer={clusterer} markers={markers} onSelect={onSelect} tagFilter={tagFilter} />);
 };
 
 const MapOverlay = ({ children, alert = false }: { children: React.ReactNode; alert?: boolean }) => (
@@ -140,12 +146,14 @@ const MapOverlay = ({ children, alert = false }: { children: React.ReactNode; al
 );
 
 const Dashboard = () => {
-    const { tagFilter, setTagFilter, listFilter, setListFilter, visitedFilter, setVisitedFilter } = useMapFilters();
-    const filtered = tagFilter.length > 0 || listFilter !== null || visitedFilter !== 'all';
+    const { tagFilter, setTagFilter, listFilter, setListFilter, visitedFilter, setVisitedFilter, clearFilters } = useMapFilters();
+    const filtered = tagFilter.length > 0 || listFilter.length > 0 || visitedFilter !== 'all';
+    const { data: tags = [] } = useGetTagsQuery();
+    const { data: lists = [] } = useGetListsQuery();
     const { data: places, isLoading, isFetching, isError, isSuccess } = useGetPlacesQuery(
         filtered ? {
             tag_ids: tagFilter,
-            list_id: listFilter ?? undefined,
+            list_ids: listFilter,
             visited: visitedFilter === 'all' ? undefined : visitedFilter === 'visited',
         } : undefined,
     );
@@ -172,18 +180,27 @@ const Dashboard = () => {
             <IonMenu ref={menu} menuId={SIDEBAR_MENU} contentId="main" swipeGesture={false} data-testid="sidebar-menu">
                 <SideBar
                     tagFilter={tagFilter} onTagFilterChange={setTagFilter}
-                    listFilter={listFilter} onListFilterChange={id => { setListFilter(id); closeMenu(); }}
+                    listFilter={listFilter} onListFilterChange={ids => { setListFilter(ids); closeMenu(); }}
                     visitedFilter={visitedFilter} onVisitedFilterChange={f => { setVisitedFilter(f); closeMenu(); }}
                 />
             </IonMenu>
 
             <div id="main" className="ion-page">
                 <Header onAddPlace={() => setFormPlace("new")} />
+                <ActiveFilters
+                    lists={lists.filter(l => listFilter.includes(l.id))}
+                    tags={tags.filter(t => tagFilter.includes(t.id))}
+                    visited={visitedFilter}
+                    onRemoveList={id => setListFilter(listFilter.filter(l => l !== id))}
+                    onRemoveTag={id => setTagFilter(tagFilter.filter(t => t !== id))}
+                    onClearVisited={() => setVisitedFilter('all')}
+                    onClearAll={clearFilters}
+                />
                 <IonContent scrollY={false}>
                 <div className="relative w-full h-full">
                     <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
                         <GoogleMap mapId={MAP_ID} defaultCenter={DEFAULT_CENTER} defaultZoom={12} gestureHandling="greedy">
-                            <ClusteredMarkers places={mappable} selectedId={selectedId} onSelect={setSelectedId} />
+                            <ClusteredMarkers places={mappable} selectedId={selectedId} onSelect={setSelectedId} tagFilter={tagFilter} />
                         </GoogleMap>
                         {isSuccess && <FitToPlaces places={mappable} />}
                         <PanToPlace place={selectedPlace} />
@@ -214,7 +231,10 @@ const Dashboard = () => {
                     {isSuccess && !isFetching && mappable.length === 0 && (
                         <MapOverlay>
                             {filtered ? (
-                                <p className="font-semibold">No places match this filter</p>
+                                <>
+                                    <p className="font-semibold">No places match these filters</p>
+                                    <button type="button" onClick={clearFilters} className="mt-2 text-sm text-blue-600 cursor-pointer">Clear all filters</button>
+                                </>
                             ) : (
                                 <>
                                     <p className="font-semibold">No places yet</p>

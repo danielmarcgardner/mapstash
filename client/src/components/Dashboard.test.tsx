@@ -937,11 +937,11 @@ describe('Tag filter and management', () => {
             return placesFor(body, url);
         }, { 'GET /api/tags': () => [tagRow(lonely, 0), tagRow(coffee, 1)] });
         fireEvent.click(await tagButton('Lonely'));
-        expect(await screen.findByText('No places match this filter')).toBeInTheDocument();
+        expect(await screen.findByText('No places match these filters')).toBeInTheDocument();
 
         // The Lonely + Coffee request is held open; the old empty result must not be presented as this filter's answer.
         fireEvent.click(await tagButton('Coffee'));
-        await vi.waitFor(() => expect(screen.queryByText('No places match this filter')).not.toBeInTheDocument());
+        await vi.waitFor(() => expect(screen.queryByText('No places match these filters')).not.toBeInTheDocument());
         await vi.waitFor(() => expect(release).not.toBeNull()); // the request reached the stub and is held
         release!();
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
@@ -951,7 +951,7 @@ describe('Tag filter and management', () => {
         const lonely = { id: 5, name: 'Lonely', color: '#123456' };
         renderDashboard(null, placesFor, { 'GET /api/tags': () => [tagRow(lonely, 0)] });
         fireEvent.click(await tagButton('Lonely'));
-        expect(await screen.findByText('No places match this filter')).toBeInTheDocument();
+        expect(await screen.findByText('No places match these filters')).toBeInTheDocument();
         expect(screen.queryByText('No places yet')).not.toBeInTheDocument();
     });
 
@@ -1091,7 +1091,8 @@ describe('Visited pins and filter', () => {
     it('combines the visited filter with the tag filter', async () => {
         const { calls } = renderVisited();
         fireEvent.click(await screen.findByRole('button', { name: 'Coffee 2' }));
-        fireEvent.click(await findSegmentButton('To visit 2'));
+        // The counts follow the tag filter: of the Coffee places, one is still to visit.
+        fireEvent.click(await findSegmentButton('To visit 1'));
         await vi.waitFor(() => expect(placeQueries(calls).slice(-1)).toEqual(['?tag_ids[]=1&visited=false']));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 2']));
     });
@@ -1134,11 +1135,11 @@ describe('Visited pins and filter', () => {
 describe('List filter and management', () => {
     const coffee = { id: 1, name: 'Coffee', color: '#ff8800' };
     const allPlaces = [place(1, { list_ids: [7, 8], tags: [coffee] }), place(2, { list_ids: [7] }), place(3)];
-    // Answers like the API: places in list_id (if given) that have any of tag_ids (if given).
+    // Answers like the API: places in any of list_id[] (if given) that have any of tag_ids (if given).
     const placesFor = (_body: unknown, url: URL) => {
-        const listId = Number(url.searchParams.get('list_id'));
+        const listIds = url.searchParams.getAll('list_id[]').map(Number);
         const tagIds = url.searchParams.getAll('tag_ids[]').map(Number);
-        return allPlaces.filter(p => (!listId || p.list_ids.includes(listId))
+        return allPlaces.filter(p => (!listIds.length || p.list_ids.some(id => listIds.includes(id)))
             && (!tagIds.length || (p.tags as { id: number }[]).some(t => tagIds.includes(t.id))));
     };
     const listRow = (id: number, title: string, place_ids: number[]) => ({ id, title, description: null, places_count: place_ids.length, place_ids });
@@ -1153,7 +1154,7 @@ describe('List filter and management', () => {
         expect(screen.getByRole('button', { name: 'Brunch 1' })).toBeInTheDocument();
     });
 
-    it('shows a place in two lists when either is selected, and clears on a second click', async () => {
+    it('shows places in either of two selected lists, and deselects with a second click', async () => {
         const { calls } = renderDashboard(null, placesFor, { 'GET /api/lists': defaultLists });
         expect(await screen.findAllByTestId('marker')).toHaveLength(3);
 
@@ -1161,15 +1162,20 @@ describe('List filter and management', () => {
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
         expect(screen.getByTestId('marker')).toHaveAttribute('title', 'Place 1');
         expect(await listButton('Brunch')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByText('Places in any of these lists')).not.toBeInTheDocument();
 
+        // A second list adds to the filter: places in either list.
         fireEvent.click(await listButton('Date night'));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
-        expect(screen.getAllByTestId('marker').map(m => m.title)).toContain('Place 1');
-        expect(await listButton('Brunch')).toHaveAttribute('aria-pressed', 'false');
+        expect(await listButton('Brunch')).toHaveAttribute('aria-pressed', 'true');
+        expect(await listButton('Date night')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByText('Places in any of these lists')).toBeInTheDocument();
 
         fireEvent.click(await listButton('Date night'));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
+        fireEvent.click(await listButton('Brunch'));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
-        expect(placeQueries(calls)).toEqual(['', '?list_id=8', '?list_id=7']);
+        expect(placeQueries(calls)).toEqual(['', '?list_id[]=8', '?list_id[]=8&list_id[]=7']);
     });
 
     it('combines the list filter with the tag filter', async () => {
@@ -1179,14 +1185,14 @@ describe('List filter and management', () => {
         });
         fireEvent.click(await screen.findByRole('button', { name: 'Coffee 1' }));
         fireEvent.click(await listButton('Date night'));
-        await vi.waitFor(() => expect(placeQueries(calls).slice(-1)).toEqual(['?tag_ids[]=1&list_id=7']));
+        await vi.waitFor(() => expect(placeQueries(calls).slice(-1)).toEqual(['?tag_ids[]=1&list_id[]=7']));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
     });
 
     it('says when no places match the selected list', async () => {
         renderDashboard(null, placesFor, { 'GET /api/lists': () => [listRow(9, 'Empty', [])] });
         fireEvent.click(await listButton('Empty'));
-        expect(await screen.findByText('No places match this filter')).toBeInTheDocument();
+        expect(await screen.findByText('No places match these filters')).toBeInTheDocument();
         expect(screen.queryByText('No places yet')).not.toBeInTheDocument();
     });
 
@@ -1345,13 +1351,13 @@ describe('Filters in the URL', () => {
         place(2, { tags: [bar], list_ids: [7] }),
         place(3, { tags: [coffee] }),
     ];
-    // Answers like the API: any of tag_ids, in list_id, visited or not.
+    // Answers like the API: any of tag_ids, in any of list_id[], visited or not.
     const placesFor = (_body: unknown, url: URL) => {
         const tagIds = url.searchParams.getAll('tag_ids[]').map(Number);
-        const listId = Number(url.searchParams.get('list_id'));
+        const listIds = url.searchParams.getAll('list_id[]').map(Number);
         const v = url.searchParams.get('visited');
         return allPlaces.filter(p => (!tagIds.length || (p.tags as { id: number }[]).some(t => tagIds.includes(t.id)))
-            && (!listId || p.list_ids.includes(listId))
+            && (!listIds.length || p.list_ids.some(id => listIds.includes(id)))
             && (v === null || p.visited === (v === 'true')));
     };
     // Shows the router's current query string and how it got there, for the tests to read.
@@ -1382,10 +1388,11 @@ describe('Filters in the URL', () => {
         const { calls } = renderAt('/?tags=1&lists=7&visited=visited');
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
         expect(screen.getByTestId('marker')).toHaveAttribute('title', 'Place 1');
-        expect(placeQueries(calls)).toContain('?tag_ids[]=1&list_id=7&visited=true');
+        expect(placeQueries(calls)).toContain('?tag_ids[]=1&list_id[]=7&visited=true');
         expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
         expect(await button('Date night')).toHaveAttribute('aria-pressed', 'true');
-        expect(isSegmentSelected(getSegmentButton(/^Visited/))).toBe(true);
+        // The label with its count: the filter bar above the map also has a "Visited" chip.
+        expect(isSegmentSelected(getSegmentButton(/^Visited \d+$/))).toBe(true);
     });
 
     it('drops tags, lists and visited values the user does not have from the URL', async () => {
@@ -1424,5 +1431,95 @@ describe('Filters in the URL', () => {
 
         await vi.waitFor(() => expect(search()).toBe(''));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
+    });
+});
+
+describe('Filter clarity', () => {
+    const coffee = { id: 1, name: 'Coffee', color: '#ff8800' };
+    const bar = { id: 2, name: 'Bar', color: '#000000' };
+    // Place 1: Coffee + Bar, lists 7 and 8, visited. Place 2: Bar, list 7. Place 3: Coffee, no list.
+    const allPlaces = [
+        place(1, { tags: [coffee, bar], list_ids: [7, 8], visited: true, visited_on: '2024-03-04' }),
+        place(2, { tags: [bar], list_ids: [7] }),
+        place(3, { tags: [coffee] }),
+    ];
+    const placesFor = (_body: unknown, url: URL) => {
+        const tagIds = url.searchParams.getAll('tag_ids[]').map(Number);
+        const listIds = url.searchParams.getAll('list_id[]').map(Number);
+        const v = url.searchParams.get('visited');
+        return allPlaces.filter(p => (!tagIds.length || (p.tags as { id: number }[]).some(t => tagIds.includes(t.id)))
+            && (!listIds.length || p.list_ids.some(id => listIds.includes(id)))
+            && (v === null || p.visited === (v === 'true')));
+    };
+    const LocationProbe = () => <output data-testid="location">{useLocation().search}</output>;
+    const renderAt = (path: string) => renderDashboard(null, placesFor, {
+        'GET /api/tags': () => [{ ...coffee, places_count: 2 }, { ...bar, places_count: 2 }],
+    }, <><Dashboard /><LocationProbe /></>, path);
+    const button = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+    const bar_ = () => screen.queryByRole('region', { name: 'Active filters' });
+
+    it('shows every active filter above the map, removes one at a time, and clears all', async () => {
+        renderAt('/?tags=2&lists=8&visited=visited');
+        const filters = within(await screen.findByRole('region', { name: 'Active filters' }));
+        expect(filters.getByText('Brunch')).toBeInTheDocument();
+        expect(filters.getByText('Bar')).toBeInTheDocument();
+        expect(filters.getByText('Visited')).toBeInTheDocument();
+
+        fireEvent.click(filters.getByRole('button', { name: 'Remove filter Bar' }));
+        await vi.waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?lists=8&visited=visited'));
+        expect(await button('Bar')).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(within(bar_()!).getByRole('button', { name: 'Clear all' }));
+        await vi.waitFor(() => expect(screen.getByTestId('location').textContent).toBe(''));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
+        expect(bar_()).not.toBeInTheDocument();
+    });
+
+    it("doesn't show the filter bar when nothing is filtered", async () => {
+        renderAt('/');
+        expect(await screen.findAllByTestId('marker')).toHaveLength(3);
+        expect(bar_()).not.toBeInTheDocument();
+    });
+
+    it('counts each option against the other filters and dims the ones that would match nothing', async () => {
+        renderAt('/');
+        expect(await button('Coffee')).toHaveAccessibleName('Coffee 2');
+        expect(await button('Brunch')).toHaveAccessibleName('Brunch 1');
+
+        // With Brunch (list 8: place 1 only), Coffee and Bar each match 1; Date night still counts both its places
+        // that pass the other groups.
+        fireEvent.click(await button('Brunch'));
+        await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Coffee \d+$/ })).toHaveAccessibleName('Coffee 1'));
+        expect(await button('Bar')).toHaveAccessibleName('Bar 1');
+
+        // Visited too: the only Brunch place is visited, so "To visit" now has 0, and every tag drops to 0.
+        fireEvent.click(await findSegmentButton(/^To visit/));
+        await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Coffee \d+$/ })).toHaveAccessibleName('Coffee 0'));
+        expect(await button('Coffee')).toHaveAccessibleDescription('No places with the other filters');
+        expect(await button('Brunch')).not.toHaveAccessibleDescription(); // selected options are never dimmed
+    });
+
+    it('says how tags combine once two are selected', async () => {
+        renderAt('/');
+        fireEvent.click(await button('Coffee'));
+        expect(screen.queryByText('Places with any of these tags')).not.toBeInTheDocument();
+        fireEvent.click(await button('Bar'));
+        expect(await screen.findByText('Places with any of these tags')).toBeInTheDocument();
+    });
+
+    it('colours a pin by a tag in the filter, not just its first tag', async () => {
+        renderAt('/?tags=2');
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
+        // Place 1's first tag is Coffee, but the filter is Bar, so its pin is Bar's colour.
+        const pins = screen.getAllByTestId('pin').map(p => p.dataset.background);
+        expect(pins).toEqual(['#000000', '#000000']);
+    });
+
+    it('offers to clear all filters when none match', async () => {
+        renderAt('/?tags=2&visited=to-visit&lists=8');
+        expect(await screen.findByText('No places match these filters')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
+        expect(screen.getByTestId('location').textContent).toBe('');
     });
 });

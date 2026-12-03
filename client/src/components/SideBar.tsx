@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { IonBadge, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonRefresher, IonRefresherContent, IonSegment, IonSegmentButton } from "@ionic/react";
-import { addOutline, pencilOutline } from "ionicons/icons";
+import { addOutline, checkmark, pencilOutline } from "ionicons/icons";
 import ListEditor from "./ListEditor";
 import TagEditor from "./TagEditor";
 import type { List } from "../types/list";
@@ -12,40 +12,47 @@ import { useGetPlacesQuery } from "../state/api/placeApi";
 import type { VisitedFilter } from "../types/place";
 import { refreshData } from "../state/api/refreshData";
 import { readableOn } from "../tagColors";
+import { filterCounts } from "../filterCounts";
 import type { AppDispatch } from "../state/store";
 
 const LOAD_ERROR = 'Something went wrong. Please try again later.';
 const VISITED_VALUES: VisitedFilter[] = ['all', 'to-visit', 'visited'];
+const NO_MATCHES = 'No places with the other filters';
 
 type Props = {
     tagFilter: number[];
     onTagFilterChange: (ids: number[]) => void;
-    listFilter: number | null;
-    onListFilterChange: (id: number | null) => void;
+    listFilter: number[];
+    onListFilterChange: (ids: number[]) => void;
     visitedFilter: VisitedFilter;
     onVisitedFilterChange: (filter: VisitedFilter) => void;
 };
 
+const toggled = (ids: number[], id: number) => (ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]);
+
 const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange, visitedFilter, onVisitedFilterChange }: Props) => {
     const [editing, setEditing] = useState<Tag | null>(null);
     const [editingList, setEditingList] = useState<List | "new" | null>(null);
-    const toggle = (id: number) =>
-        onTagFilterChange(tagFilter.includes(id) ? tagFilter.filter(t => t !== id) : [...tagFilter, id]);
+    const dispatch = useDispatch<AppDispatch>();
 
     const { data: lists = [], isLoading: listsLoading, isError: listsError } = useGetListsQuery();
     const { data: tags = [], isLoading: tagsLoading, isError: tagsError } = useGetTagsQuery();
-    // Totals, like the tag and list counts; the unfiltered list is the map's own cache entry when nothing is filtered.
+    // The unfiltered places (the map's own cache entry when nothing is filtered) drive counts that follow the filters.
     const { data: allPlaces } = useGetPlacesQuery();
-    const visitedCount = allPlaces?.filter(p => p.visited).length ?? 0;
-    // No counts until places load, so a failed or pending load doesn't read as zero.
-    const counted = (label: string, n: number) => (allPlaces ? `${label} ${n}` : label);
-    const total = allPlaces?.length ?? 0;
+    const filtering = tagFilter.length > 0 || listFilter.length > 0 || visitedFilter !== 'all';
+    const counts = allPlaces && filterCounts(allPlaces, { tagFilter, listFilter, visitedFilter });
+    // No visited counts until places load, so a failed or pending load doesn't read as zero. Tags and lists fall back
+    // to their stored totals meanwhile.
+    const counted = (label: string, n: number) => (counts ? `${label} ${n}` : label);
+    const tagCount = (tag: Tag) => (counts ? counts.tag(tag.id) : tag.places_count);
+    const listCount = (list: List) => (counts ? counts.list(list.id) : list.places_count);
+    // While filtering, an option that would match nothing is dimmed (but still selectable).
+    const dimmed = (n: number, selected: boolean) => filtering && n === 0 && !selected;
     const VISITED_OPTIONS: { value: VisitedFilter; label: string; count: number }[] = [
-        { value: 'all', label: 'All', count: total },
-        { value: 'to-visit', label: 'To visit', count: total - visitedCount },
-        { value: 'visited', label: 'Visited', count: visitedCount },
+        { value: 'all', label: 'All', count: counts?.all ?? 0 },
+        { value: 'to-visit', label: 'To visit', count: counts?.toVisit ?? 0 },
+        { value: 'visited', label: 'Visited', count: counts?.visited ?? 0 },
     ];
-    const dispatch = useDispatch<AppDispatch>();
 
     return (
         <IonContent className="ion-padding">
@@ -68,17 +75,22 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                     <IonIcon icon={addOutline} aria-hidden="true" />
                 </button>
             </div>
+            {listFilter.length > 1 && <p className="text-xs text-gray-500 mb-1">Places in any of these lists</p>}
             <IonList lines="none" className="mb-4">
                 {listsLoading && <IonItem><IonLabel color="medium">Loading…</IonLabel></IonItem>}
                 {listsError && <IonItem><p role="alert" className="text-sm text-red-600">{LOAD_ERROR}</p></IonItem>}
                 {!listsLoading && !listsError && lists.length === 0 && <IonItem><IonLabel color="medium">No lists yet</IonLabel></IonItem>}
                 {lists.map(list => {
-                    const selected = listFilter === list.id;
+                    const selected = listFilter.includes(list.id);
+                    const n = listCount(list);
                     return (
-                        <IonItem key={list.id} className={selected ? "font-semibold" : undefined}>
-                            <button type="button" aria-pressed={selected} onClick={() => onListFilterChange(selected ? null : list.id)}
-                                className={`flex-1 text-left text-sm cursor-pointer rounded px-1 py-1 ${selected ? "text-black bg-gray-100" : "text-gray-700 hover:text-black"}`}>
-                                {list.title} <IonBadge color="light">{list.places_count}</IonBadge>
+                        <IonItem key={list.id} className={dimmed(n, selected) ? "opacity-50" : undefined}>
+                            <button type="button" aria-pressed={selected} aria-description={dimmed(n, selected) ? NO_MATCHES : undefined}
+                                onClick={() => onListFilterChange(toggled(listFilter, list.id))}
+                                className={`flex-1 flex items-center gap-1 text-left text-sm cursor-pointer rounded px-1 py-1 ${selected ? "font-semibold text-black bg-blue-50" : "text-gray-700 hover:text-black"}`}>
+                                {/* The checkmark, not just the background, shows the selection at a glance. */}
+                                <IonIcon icon={checkmark} aria-hidden="true" className={selected ? "text-blue-600" : "invisible"} />
+                                {list.title} <IonBadge color={selected ? "primary" : "light"}>{n}</IonBadge>
                             </button>
                             <button type="button" aria-label={`Edit ${list.title}`} onClick={() => setEditingList(list)} className="p-1 text-gray-500 hover:text-black cursor-pointer">
                                 <IonIcon icon={pencilOutline} aria-hidden="true" />
@@ -94,17 +106,21 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                     <button type="button" onClick={() => onTagFilterChange([])} className="text-xs text-blue-600 cursor-pointer">Clear filter</button>
                 )}
             </div>
+            {tagFilter.length > 1 && <p className="text-xs text-gray-500 mb-1">Places with any of these tags</p>}
             <div className="flex flex-wrap gap-1">
                 {tagsLoading && <span className="text-sm text-gray-500">Loading…</span>}
                 {tagsError && <span role="alert" className="text-sm text-red-600">{LOAD_ERROR}</span>}
                 {!tagsLoading && !tagsError && tags.length === 0 && <span className="text-sm text-gray-500">No tags yet</span>}
                 {tags.map(tag => {
                     const selected = tagFilter.includes(tag.id);
+                    const n = tagCount(tag);
                     return (
-                        <IonChip key={tag.id} className={`m-0 text-xs ${selected ? "ring-2 ring-offset-1 ring-gray-800" : ""}`}
+                        <IonChip key={tag.id} className={`m-0 text-xs ${selected ? "ring-2 ring-offset-1 ring-gray-800" : ""} ${dimmed(n, selected) ? "opacity-40" : ""}`}
                             style={{ backgroundColor: tag.color, color: readableOn(tag.color) }}>
-                            <button type="button" aria-pressed={selected} onClick={() => toggle(tag.id)} className="cursor-pointer">
-                                {tag.name} <span className="opacity-70">{tag.places_count}</span>
+                            <button type="button" aria-pressed={selected} aria-description={dimmed(n, selected) ? NO_MATCHES : undefined}
+                                onClick={() => onTagFilterChange(toggled(tagFilter, tag.id))} className="flex items-center gap-0.5 cursor-pointer">
+                                {selected && <IonIcon icon={checkmark} aria-hidden="true" />}
+                                {tag.name} <span className="opacity-70">{n}</span>
                             </button>
                             <button type="button" aria-label={`Edit ${tag.name}`} onClick={() => setEditing(tag)} className="ml-1 cursor-pointer">
                                 <IonIcon icon={pencilOutline} aria-hidden="true" />
@@ -126,7 +142,7 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                     key={editingList === "new" ? "new" : editingList.id}
                     list={editingList === "new" ? undefined : editingList}
                     onClose={() => setEditingList(null)}
-                    onDeleted={id => { if (listFilter === id) onListFilterChange(null); }}
+                    onDeleted={id => { if (listFilter.includes(id)) onListFilterChange(listFilter.filter(l => l !== id)); }}
                 />
             )}
         </IonContent>
