@@ -281,6 +281,8 @@ const PlaceForm = ({ place, onClose, onSaved }: Props) => {
                     <IonTextarea label="Notes" labelPlacement="stacked" fill="outline" autoGrow rows={2} {...field("notes")} />
 
                     {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
+                    {/* Save lives in the toolbar, outside the form; this lets Enter in a field save, as before. */}
+                    <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
                 </form>
             </IonContent>
         </IonModal>
