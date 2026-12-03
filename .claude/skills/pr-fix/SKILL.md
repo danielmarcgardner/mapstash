@@ -50,7 +50,7 @@ Verify before you agree. A reviewer can be wrong too; a fix for a bug that doesn
 ## 4. Fix
 - Make the smallest change that addresses each finding. Don't refactor beyond it.
 - When a finding is about behaviour, add or adjust a test that would fail without the fix.
-- Run the checks in `/trello-check` step 2, with its Docker notes. Run the commands yourself rather than invoking `/trello-check`: in chain mode its hand-off would start `/trello-commit`.
+- Run the checks in `/trello-check` steps 1 and 2 (Docker setup and notes, then the checks). Run the commands yourself rather than invoking `/trello-check`: in chain mode its hand-off would start `/trello-commit`.
 - Never weaken or delete a test to get green. If a test looks wrong, ask the user.
 - If a check fails in a way you can't fix within the PR's scope, stop and report.
 
