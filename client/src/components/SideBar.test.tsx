@@ -35,7 +35,7 @@ const renderSideBar = (onVisitedFilterChange = vi.fn()) => {
     render(
         <MantineProvider>
             <Provider store={store}>
-                <SideBar tagFilter={[]} onTagFilterChange={() => {}} listFilter={null} onListFilterChange={() => {}}
+                <SideBar tagFilter={[]} onTagFilterChange={() => {}} listFilter={[]} onListFilterChange={() => {}}
                     visitedFilter="all" onVisitedFilterChange={onVisitedFilterChange} />
             </Provider>
         </MantineProvider>,
@@ -79,7 +79,7 @@ describe('SideBar', () => {
         stubFetch({
             'GET /api/tags': () => [],
             'GET /api/lists': () => [],
-            'GET /api/places': () => [{ id: 1, visited: true }, { id: 2, visited: false }, { id: 3, visited: false }],
+            'GET /api/places': () => [true, false, false].map((visited, i) => ({ id: i + 1, visited, tags: [], list_ids: [] })),
         });
         const onVisitedFilterChange = vi.fn();
         renderSideBar(onVisitedFilterChange);

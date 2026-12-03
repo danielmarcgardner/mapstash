@@ -6,13 +6,13 @@ const placeChanged = ['Place', 'Tag', 'List'] as const;
 
 export const placeApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
-        // With tag_ids, returns places that have any of those tags; with list_id, only that list's places;
-        // with visited, only visited (true) or unvisited (false) places. All combine.
-        getPlaces: builder.query<Place[], { tag_ids?: number[]; list_id?: number; visited?: boolean } | void>({
+        // With tag_ids, returns places that have any of those tags; with list_ids, places in any of those lists;
+        // with visited, only visited (true) or unvisited (false) places. The three combine.
+        getPlaces: builder.query<Place[], { tag_ids?: number[]; list_ids?: number[]; visited?: boolean } | void>({
             // Built by hand: RTK's params would send tag_ids=1,2, which Rails reads as one id, not an array.
             query: (filter) => {
                 const params = (filter?.tag_ids ?? []).map(id => `tag_ids[]=${id}`);
-                if (filter?.list_id) params.push(`list_id=${filter.list_id}`);
+                params.push(...(filter?.list_ids ?? []).map(id => `list_id[]=${id}`));
                 if (filter?.visited !== undefined) params.push(`visited=${filter.visited}`);
                 return params.length ? `/api/places?${params.join('&')}` : '/api/places';
             },

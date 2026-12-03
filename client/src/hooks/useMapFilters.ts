@@ -20,8 +20,7 @@ export const useMapFilters = () => {
     const navigate = useNavigate();
     const raw = params.toString();
     const tagFilter = ids(params, 'tags');
-    // `lists` can hold several ids for multi-select later; one list is selectable for now.
-    const listFilter = ids(params, 'lists')[0] ?? null;
+    const listFilter = ids(params, 'lists');
     const visitedParam = params.get('visited') as VisitedFilter | null;
     const visitedFilter: VisitedFilter = visitedParam && VISITED.includes(visitedParam) ? visitedParam : 'all';
 
@@ -64,8 +63,14 @@ export const useMapFilters = () => {
         tagFilter,
         setTagFilter: (next: number[]) => update('tags', next),
         listFilter,
-        setListFilter: (id: number | null) => update('lists', id === null ? [] : [id]),
+        setListFilter: (next: number[]) => update('lists', next),
         visitedFilter,
         setVisitedFilter: (filter: VisitedFilter) => update('visited', filter === 'all' ? [] : [filter]),
+        // Removes all three filters in one URL change; other query params are kept.
+        clearFilters: () => {
+            const next = new URLSearchParams(latest.current);
+            ['tags', 'lists', 'visited'].forEach(key => next.delete(key));
+            write(next);
+        },
     };
 };
