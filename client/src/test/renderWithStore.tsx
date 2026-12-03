@@ -1,5 +1,4 @@
 import { MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
@@ -12,7 +11,6 @@ export const renderWithStore = (ui: ReactNode, store = makeStore(), path = '/') 
     const LoginPage = () => <div data-testid="login-page" data-from={(useLocation().state as { from?: string } | null)?.from}>Login page</div>;
     render(
         <MantineProvider>
-            <Notifications />
             <Provider store={store}>
                 <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                     <Routes>
