@@ -1,4 +1,6 @@
+/* eslint-disable react-refresh/only-export-components -- a test-only module, never hot-reloaded */
 import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from 'react';
+import { vi } from 'vitest';
 
 // Ionic's overlays and inputs don't work in jsdom: props never reach the elements and overlay state is global.
 // Test files swap these in with vi.mock('@ionic/react'), spreading them over the real module, so each keeps the
@@ -50,17 +52,17 @@ export const IonDatetime = ({ value, max, onIonChange, ...rest }: {
 );
 
 type FieldProps = {
-    label?: string; value?: string | null; placeholder?: string; errorText?: string;
+    label?: string; 'aria-label'?: string; value?: string | null; placeholder?: string; errorText?: string;
     onIonInput?: (e: IonValueEvent) => void; onKeyDown?: (e: React.KeyboardEvent) => void;
 };
 const field = (Tag: 'input' | 'textarea') => forwardRef<{ setFocus: () => void }, FieldProps>(
-    ({ label, value, placeholder, errorText, onIonInput, onKeyDown }, ref) => {
+    ({ label, value, placeholder, errorText, onIonInput, onKeyDown, ...rest }, ref) => {
         const el = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
         useImperativeHandle(ref, () => ({ setFocus: () => el.current?.focus() }));
         return (
             <label>
                 {label}
-                <Tag ref={el} value={value ?? ''} placeholder={placeholder} onKeyDown={onKeyDown}
+                <Tag ref={el} value={value ?? ''} placeholder={placeholder} onKeyDown={onKeyDown} aria-label={rest['aria-label']}
                     onChange={e => onIonInput?.({ detail: { value: e.target.value } })} />
                 {errorText && <span>{errorText}</span>}
             </label>
@@ -69,3 +71,7 @@ const field = (Tag: 'input' | 'textarea') => forwardRef<{ setFocus: () => void }
 );
 export const IonInput = field('input');
 export const IonTextarea = field('textarea');
+
+// Toasts are fire-and-forget; tests assert on what was presented.
+export const presentToast = vi.fn();
+export const useIonToast = () => [presentToast, () => {}];

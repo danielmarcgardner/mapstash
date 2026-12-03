@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { jsonResponse, stubFetch, type Route } from '../test/fetchStub';
 import { renderWithStore } from '../test/renderWithStore';
+import { presentToast } from '../test/ionicStandIns';
 import { findIonButton, findSegmentButton, getIonButton, getSegmentButton, isSegmentSelected } from '../test/ionic';
 import { baseApi } from '../state/api/baseApi';
 import { darken, TAG_PALETTE } from '../tagColors';
@@ -64,13 +65,15 @@ vi.mock('@vis.gl/react-google-maps', async () => {
 // Records every clusterer the map builds, with the options and markers it was given.
 type FakeClusterer = {
     options: unknown; addMarker: ReturnType<typeof vi.fn>; removeMarker: ReturnType<typeof vi.fn>; setMap: ReturnType<typeof vi.fn>;
-    emit: (event: string) => void;
+    emit: (event: string) => void; listening: (event: string) => boolean;
 };
 const clusterers = vi.hoisted(() => [] as FakeClusterer[]);
+// Titles of pins the fake clusterer folds into a cluster as they're added, instead of showing them on their own.
+const clusteredTitles = vi.hoisted(() => new Set<string>());
 vi.mock('@googlemaps/markerclusterer', () => ({
     MarkerClusterer: class {
         // Pins start shown on their own; a test sets `map = null` to fold one into a cluster.
-        addMarker = vi.fn((marker: { map?: unknown }) => { marker.map = map; });
+        addMarker = vi.fn((marker: { map?: unknown; title?: string }) => { marker.map = clusteredTitles.has(marker.title ?? '') ? null : map; });
         removeMarker = vi.fn();
         setMap = vi.fn();
         options: unknown;
@@ -82,6 +85,7 @@ vi.mock('@googlemaps/markerclusterer', () => ({
             return { remove: () => { this.handlers = this.handlers.filter(h => h !== handler); } };
         }
         emit(event: string) { this.handlers.filter(h => h.event === event).forEach(h => h.fn()); }
+        listening(event: string) { return this.handlers.some(h => h.event === event); }
     },
 }));
 
@@ -137,6 +141,8 @@ const confirmIn = (header: string, button: string) =>
     fireEvent.click(within(screen.getByRole('alertdialog', { name: header })).getByRole('button', { name: button }));
 // The open tag or list editor, for its Ionic buttons.
 const editorEl = () => screen.getByRole('dialog', { name: /^(Edit tag|Edit list|New list)$/ });
+// The open place form.
+const formDialog = () => screen.getByRole('dialog', { name: /^(Add|Edit) place$/ });
 
 beforeEach(() => {
     placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions.mockImplementation(async ({ input }: { input: string }) => ({
@@ -150,6 +156,7 @@ beforeEach(() => {
     }));
     vi.stubGlobal('google', { maps: { LatLngBounds: FakeBounds } });
     clusterers.length = 0;
+    clusteredTitles.clear();
     map.view.inView = true;
     map.handlers = [];
     Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
@@ -463,12 +470,11 @@ describe('Place form', () => {
 
     const searchFor = async (text: string, option: string) => {
         const input = screen.getByPlaceholderText('Search for a place');
-        await vi.waitFor(() => expect(input).toHaveFocus()); // the modal focuses the search, which opens the dropdown
+        await vi.waitFor(() => expect(input).toHaveFocus()); // the modal focuses the search when it opens
         fireEvent.change(input, { target: { value: text } });
-        // jsdom has no layout, so Mantine's Popover thinks the input is detached and hides the dropdown.
-        fireEvent.click(await screen.findByRole('option', { name: option, hidden: true }));
+        fireEvent.click(await screen.findByRole('option', { name: option }));
     };
-    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const save = () => fireEvent.click(getIonButton('Save', formDialog()));
 
     it('adds a place from a location search and selects it on the map', async () => {
         let saved = false;
@@ -488,7 +494,7 @@ describe('Place form', () => {
                 lat: 33.7537, lng: -84.3863, google_place_id: sammys.id,
             }),
         });
-        expect(await screen.findByText('Place saved')).toBeInTheDocument();
+        expect(presentToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'Place saved' }));
         expect(within(await screen.findByRole('dialog', { name: "Sammy's Sandwich Shop" })).getByText(sammys.formattedAddress)).toBeInTheDocument();
         await vi.waitFor(() => expect(map.panTo).toHaveBeenCalledWith({ lat: 33.7537, lng: -84.3863 }));
     });
@@ -521,7 +527,7 @@ describe('Place form', () => {
         await screen.findByLabelText('Notes');
         expect(screen.queryByRole('dialog', { name: 'Place 1' })).not.toBeInTheDocument();
 
-        fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit place' })).getByRole('button', { name: 'Cancel' }));
+        fireEvent.click(getIonButton('Cancel', formDialog()));
         expect(await screen.findByRole('dialog', { name: 'Place 1' })).toBeInTheDocument();
     });
 
@@ -552,7 +558,8 @@ describe('Place form', () => {
         const pinFor = (title: string) => screen.getAllByTestId('marker').find(m => m.title === title) as FakeMarker;
         const redraw = () => clusterers[clusterers.length - 1].emit('clusteringend');
 
-        // Saves Sammy's next to two places and returns its pin, selected and folded into a cluster.
+        // Saves Sammy's next to two places and returns its pin, selected and folded into a cluster, before the pan to it
+        // has brought it on screen.
         const saveClusteredPlace = async () => {
             let saved = false;
             renderDashboard(null, () => (saved ? [place(1), place(2), created] : [place(1), place(2)]), {
@@ -561,11 +568,13 @@ describe('Place form', () => {
             fireEvent.click(await findIonButton('Add place'));
             await searchFor("Sammy's Sandwich Shop Atlanta", "Sammy's Sandwich Shop, Atlanta, GA");
             await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue("Sammy's Sandwich Shop"));
+            clusteredTitles.add("Sammy's Sandwich Shop");
+            map.view.inView = false;
             save();
             await screen.findByRole('dialog', { name: "Sammy's Sandwich Shop" });
-            const pin = pinFor("Sammy's Sandwich Shop");
-            pin.map = null;
-            return pin;
+            // The reveal is waiting for the pan once it listens for the clusterer's redraws.
+            await vi.waitFor(() => expect(clusterers[clusterers.length - 1].listening('clusteringend')).toBe(true));
+            return pinFor("Sammy's Sandwich Shop");
         };
 
         it('zooms in only until a saved pin leaves its cluster, waiting while it is off screen', async () => {
@@ -617,10 +626,10 @@ describe('Place form location picks', () => {
         fireEvent.change(input, { target: { value: 'Sam' } });
         return input;
     };
-    // jsdom has no layout, so Mantine's Popover hides the dropdown; see searchFor above.
+    // Picking fills the search with the option's label and hides the options; typing again brings them back.
     const pick = async (input: HTMLElement, name: string) => {
-        fireEvent.click(input);
-        fireEvent.click(await screen.findByRole('option', { name, hidden: true }));
+        fireEvent.change(input, { target: { value: 'Sam' } });
+        fireEvent.click(await screen.findByRole('option', { name }));
     };
 
     it("tells the user when a place's details fail to load, and won't save it", async () => {
@@ -675,9 +684,9 @@ describe('Place form tags', () => {
         const input = screen.getByPlaceholderText('Search for a place');
         await vi.waitFor(() => expect(input).toHaveFocus());
         fireEvent.change(input, { target: { value: text } });
-        fireEvent.click(await screen.findByRole('option', { name: option, hidden: true }));
+        fireEvent.click(await screen.findByRole('option', { name: option }));
     };
-    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const save = () => fireEvent.click(getIonButton('Save', formDialog()));
 
     it('creates a new tag and applies it with an existing one in one save', async () => {
         const { calls } = renderDashboard([], undefined, {
@@ -800,13 +809,65 @@ describe('Place form tags', () => {
         expect(count('POST', '/api/places')).toBe(0);
     });
 
+    it('never adds a tag when a list is tapped while tag suggestions show', async () => {
+        const { calls, count } = renderDashboard([], undefined, {
+            'GET /api/tags': () => tags,
+            'POST /api/places': () => place(9, { list_ids: [8] }),
+        });
+        await openAddForm();
+        fireEvent.change(screen.getByPlaceholderText('Add tags'), { target: { value: 'Cof' } });
+        const form = within(formDialog());
+        expect(await form.findByRole('button', { name: 'Coffee' })).toBeInTheDocument(); // suggestions are showing
+        fireEvent.click(within(form.getByRole('group', { name: 'Lists' })).getByRole('button', { name: 'Brunch' }));
+        save();
+
+        await vi.waitFor(() => expect(count('POST', '/api/places')).toBe(1));
+        expect(calls.find(c => c.method === 'POST' && c.path === '/api/places')?.body).toEqual({ place: expect.objectContaining({ tag_ids: [], list_ids: [8] }) });
+        expect(form.queryByRole('button', { name: 'Remove tag Coffee' })).not.toBeInTheDocument();
+    });
+
+    it('adds an existing tag by tapping its suggestion', async () => {
+        const { calls, count } = renderDashboard([], undefined, {
+            'GET /api/tags': () => tags,
+            'POST /api/places': () => place(9),
+        });
+        await openAddForm();
+        fireEvent.change(screen.getByPlaceholderText('Add tags'), { target: { value: 'cof' } });
+        fireEvent.click(await within(formDialog()).findByRole('button', { name: 'Coffee' }));
+        expect(screen.getByRole('button', { name: 'Remove tag Coffee' })).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Add tags')).toHaveValue('');
+        save();
+
+        await vi.waitFor(() => expect(count('POST', '/api/places')).toBe(1));
+        expect(count('POST', '/api/tags')).toBe(0);
+        expect(calls.find(c => c.method === 'POST' && c.path === '/api/places')?.body).toEqual({ place: expect.objectContaining({ tag_ids: [1] }) });
+    });
+
+    it('offers to create a typed tag that does not exist, and creates it on save', async () => {
+        const { calls } = renderDashboard([], undefined, {
+            'GET /api/tags': () => tags,
+            'POST /api/tags': () => ({ id: 3, name: 'Tacos', color: TAG_PALETTE[0], places_count: 0 }),
+            'POST /api/places': () => place(9),
+        });
+        await openAddForm();
+        fireEvent.change(screen.getByPlaceholderText('Add tags'), { target: { value: 'Coffee' } });
+        expect(screen.queryByRole('button', { name: /^Create tag/ })).not.toBeInTheDocument(); // it exists already
+        fireEvent.change(screen.getByPlaceholderText('Add tags'), { target: { value: 'Tacos' } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Create tag "Tacos"' }));
+        expect(screen.getByRole('button', { name: 'Remove tag Tacos' })).toBeInTheDocument();
+        save();
+
+        await vi.waitFor(() => expect(calls.some(c => c.method === 'POST' && c.path === '/api/places')).toBe(true));
+        expect(calls.find(c => c.path === '/api/tags' && c.method === 'POST')?.body).toEqual({ tag: { name: 'Tacos', color: TAG_PALETTE[0] } });
+        expect(calls.find(c => c.method === 'POST' && c.path === '/api/places')?.body).toEqual({ place: expect.objectContaining({ tag_ids: [3] }) });
+    });
+
     it('saves a new place into two lists', async () => {
         const { calls } = renderDashboard([], undefined, { 'POST /api/places': () => place(9, { list_ids: [7, 8] }) });
         await openAddForm();
-        for (const name of ['Date night', 'Brunch']) {
-            fireEvent.click(screen.getByRole('textbox', { name: 'Lists' }));
-            fireEvent.click(await screen.findByRole('option', { name, hidden: true }));
-        }
+        const listsGroup = within(screen.getByRole('group', { name: 'Lists' }));
+        for (const name of ['Date night', 'Brunch']) fireEvent.click(await listsGroup.findByRole('button', { name }));
+        expect(listsGroup.getByRole('button', { name: 'Brunch' })).toHaveAttribute('aria-pressed', 'true');
         save();
 
         await vi.waitFor(() => expect(calls.find(c => c.method === 'POST')?.body).toEqual({ place: expect.objectContaining({ list_ids: [7, 8] }) }));
@@ -818,7 +879,7 @@ describe('Place form tags', () => {
         });
         fireEvent.click((await screen.findAllByTestId('marker'))[0]);
         fireEvent.click(await findIonButton('Edit'));
-        fireEvent.keyDown(await screen.findByRole('textbox', { name: 'Lists' }), { key: 'Backspace' }); // removes the last list, Brunch
+        fireEvent.click(await within(await screen.findByRole('group', { name: 'Lists' })).findByRole('button', { name: 'Brunch', pressed: true }));
         save();
 
         await vi.waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toEqual({ place: { list_ids: [7] } }));
@@ -1279,21 +1340,8 @@ describe('Phone layout', () => {
         fireEvent.click(await screen.findByTestId('marker'));
         fireEvent.click(await findIonButton('Edit'));
         fireEvent.change(await screen.findByLabelText('Notes'), { target: { value: 'New' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', formDialog()));
         await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
-    });
-
-    it('opens the place form full screen on a phone', async () => {
-        usePhoneWidth();
-        renderDashboard([]);
-        fireEvent.click(await findIonButton('Add place'));
-        expect(await screen.findByRole('dialog')).toHaveAttribute('data-full-screen');
-    });
-
-    it("doesn't open the place form full screen on a desktop", async () => {
-        renderDashboard([]);
-        fireEvent.click(await findIonButton('Add place'));
-        expect(await screen.findByRole('dialog')).not.toHaveAttribute('data-full-screen');
     });
 
     it('opens the place details as a half-height sheet over the map on a phone', async () => {

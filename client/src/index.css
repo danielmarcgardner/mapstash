@@ -8,9 +8,10 @@
 @import "@ionic/react/css/padding.css" layer(ionic);
 @import "tailwindcss";
 
-/* Badges and chips set their padding on :host inside shadow DOM, which any page rule beats, so preflight's
-   padding: 0 strips it. Restore Ionic's own values here, still under Tailwind's utilities. */
+/* Badges and chips set their padding and outline border on :host inside shadow DOM, which any page rule beats,
+   so preflight's padding: 0 and border: 0 strip them. Restore Ionic's own values here, still under Tailwind's utilities. */
 @layer ionic {
   ion-badge { padding: 3px 8px; }
   ion-chip { padding: 6px 12px; }
+  ion-chip.chip-outline { border-width: 1px; }
 }
