@@ -11,7 +11,6 @@ import './index.css'
 import App from './App.tsx'
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
-import '@mantine/dates/styles.css';
 import { theme } from './theme.ts';
 // Ionic's required CSS is imported in index.css, layered under Tailwind's utilities. Mantine stays the provider
 // until every screen is converted.

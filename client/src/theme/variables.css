@@ -14,7 +14,8 @@
 
 /* Keep labels as written ("Add place", "All 5"), not uppercased as Ionic's Material mode does. */
 ion-button,
-ion-segment-button {
+ion-segment-button,
+ion-item-option {
   text-transform: none;
   letter-spacing: normal;
 }
@@ -24,4 +25,19 @@ ion-segment-button {
   --padding-start: 4px;
   --padding-end: 4px;
   min-width: 0;
+}
+
+/* Place details on desktop: a full-height sheet on the right, beside the map, like the drawer it replaced. */
+ion-modal.side-sheet {
+  --width: 400px;
+  --height: 100%;
+  --border-radius: 0;
+  justify-content: flex-end;
+}
+
+/* The visit date picker: just big enough for the calendar. */
+ion-modal.date-sheet {
+  --width: fit-content;
+  --height: fit-content;
+  --border-radius: 8px;
 }

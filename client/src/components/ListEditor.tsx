@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Group, Modal, Stack, TextInput } from "@mantine/core";
+import { IonAlert, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonModal, IonTitle, IonToolbar } from "@ionic/react";
 import { useCreateListMutation, useDeleteListMutation, useUpdateListMutation } from "../state/api/listApi";
 import { errorMessage } from "../state/api/errorMessage";
 import type { List } from "../types/list";
@@ -14,9 +14,10 @@ const ListEditor = ({ list, onClose, onDeleted }: Props) => {
     const [title, setTitle] = useState(list?.title ?? "");
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const heading = list ? "Edit list" : "New list";
 
-    const save = async (event: React.FormEvent) => {
-        event.preventDefault();
+    const save = async (event?: React.FormEvent) => {
+        event?.preventDefault();
         if (!title.trim()) return setError("Title is required");
         setError(null);
         try {
@@ -40,25 +41,31 @@ const ListEditor = ({ list, onClose, onDeleted }: Props) => {
     };
 
     return (
-        <Modal opened onClose={onClose} title={list ? "Edit list" : "New list"}>
-            <form onSubmit={save}>
-                <Stack gap="sm">
-                    <TextInput label="Title" value={title} onChange={e => setTitle(e.currentTarget.value)} data-autofocus />
-                    {error && <Alert color="red" role="alert">{error}</Alert>}
-                    <Group justify={list ? "space-between" : "flex-end"}>
-                        {list && (confirming ? (
-                            <Group gap="xs">
-                                <Button variant="default" onClick={() => setConfirming(false)} disabled={deleting}>Cancel</Button>
-                                <Button color="red" onClick={remove} loading={deleting}>Delete this list?</Button>
-                            </Group>
-                        ) : (
-                            <Button color="red" variant="subtle" onClick={() => setConfirming(true)}>Delete</Button>
-                        ))}
-                        <Button type="submit" loading={creating || updating} disabled={deleting}>Save</Button>
-                    </Group>
-                </Stack>
-            </form>
-        </Modal>
+        <IonModal isOpen onDidDismiss={onClose} aria-label={heading}>
+            <IonHeader>
+                <IonToolbar>
+                    <IonButtons slot="start"><IonButton onClick={onClose}>Cancel</IonButton></IonButtons>
+                    <IonTitle>{heading}</IonTitle>
+                </IonToolbar>
+            </IonHeader>
+            <IonContent className="ion-padding">
+                <form onSubmit={save} className="flex flex-col gap-3">
+                    <IonInput label="Title" labelPlacement="stacked" fill="outline" value={title} onIonInput={e => setTitle(e.detail.value ?? "")} />
+                    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                    <div className={`flex ${list ? "justify-between" : "justify-end"}`}>
+                        {list && <IonButton fill="clear" color="danger" onClick={() => setConfirming(true)}>Delete</IonButton>}
+                        <IonButton onClick={() => save()} disabled={creating || updating || deleting}>Save</IonButton>
+                    </div>
+                </form>
+                <IonAlert
+                    isOpen={confirming}
+                    header="Delete this list?"
+                    message="Its places stay on the map."
+                    onDidDismiss={() => setConfirming(false)}
+                    buttons={[{ text: 'Cancel', role: 'cancel' }, { text: 'Delete', role: 'destructive', handler: () => { remove(); } }]}
+                />
+            </IonContent>
+        </IonModal>
     );
 };
 

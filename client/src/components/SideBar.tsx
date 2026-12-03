@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useDispatch } from "react-redux";
-import { IonBadge, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonRefresher, IonRefresherContent, IonSegment, IonSegmentButton } from "@ionic/react";
+import {
+    IonAlert, IonBadge, IonChip, IonContent, IonIcon, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList,
+    IonRefresher, IonRefresherContent, IonSegment, IonSegmentButton,
+} from "@ionic/react";
 import { addOutline, checkmark, pencilOutline } from "ionicons/icons";
 import ListEditor from "./ListEditor";
 import TagEditor from "./TagEditor";
 import type { List } from "../types/list";
 import type { Tag } from "../types/tag";
-import { useGetListsQuery } from "../state/api/listApi";
+import { useDeleteListMutation, useGetListsQuery } from "../state/api/listApi";
 import { useGetTagsQuery } from "../state/api/tagApi";
 import { useGetPlacesQuery } from "../state/api/placeApi";
 import type { VisitedFilter } from "../types/place";
@@ -33,7 +36,22 @@ const toggled = (ids: number[], id: number) => (ids.includes(id) ? ids.filter(i 
 const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange, visitedFilter, onVisitedFilterChange }: Props) => {
     const [editing, setEditing] = useState<Tag | null>(null);
     const [editingList, setEditingList] = useState<List | "new" | null>(null);
+    const [swiped, setSwiped] = useState<List | null>(null);
+    const slidingList = useRef<HTMLIonListElement>(null);
+    const [swipeError, setSwipeError] = useState(false);
+    const [deleteList] = useDeleteListMutation();
     const dispatch = useDispatch<AppDispatch>();
+    const dropList = (id: number) => { if (listFilter.includes(id)) onListFilterChange(listFilter.filter(l => l !== id)); };
+    // Swipe-to-delete on a list row (phones); the editor's Delete does the same on desktop.
+    const deleteSwiped = async (list: List) => {
+        setSwipeError(false);
+        try {
+            await deleteList(list.id).unwrap();
+            dropList(list.id);
+        } catch {
+            setSwipeError(true);
+        }
+    };
 
     const { data: lists = [], isLoading: listsLoading, isError: listsError } = useGetListsQuery();
     const { data: tags = [], isLoading: tagsLoading, isError: tagsError } = useGetTagsQuery();
@@ -76,7 +94,7 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                 </button>
             </div>
             {listFilter.length > 1 && <p className="text-xs text-gray-500 mb-1">Places in any of these lists</p>}
-            <IonList lines="none" className="mb-4">
+            <IonList ref={slidingList} lines="none" className="mb-4">
                 {listsLoading && <IonItem><IonLabel color="medium">Loading…</IonLabel></IonItem>}
                 {listsError && <IonItem><p role="alert" className="text-sm text-red-600">{LOAD_ERROR}</p></IonItem>}
                 {!listsLoading && !listsError && lists.length === 0 && <IonItem><IonLabel color="medium">No lists yet</IonLabel></IonItem>}
@@ -84,21 +102,34 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                     const selected = listFilter.includes(list.id);
                     const n = listCount(list);
                     return (
-                        <IonItem key={list.id} className={dimmed(n, selected) ? "opacity-50" : undefined}>
-                            <button type="button" aria-pressed={selected} aria-description={dimmed(n, selected) ? NO_MATCHES : undefined}
-                                onClick={() => onListFilterChange(toggled(listFilter, list.id))}
-                                className={`flex-1 flex items-center gap-1 text-left text-sm cursor-pointer rounded px-1 py-1 ${selected ? "font-semibold text-black bg-blue-50" : "text-gray-700 hover:text-black"}`}>
-                                {/* The checkmark, not just the background, shows the selection at a glance. */}
-                                <IonIcon icon={checkmark} aria-hidden="true" className={selected ? "text-blue-600" : "invisible"} />
-                                {list.title} <IonBadge color={selected ? "primary" : "light"}>{n}</IonBadge>
-                            </button>
-                            <button type="button" aria-label={`Edit ${list.title}`} onClick={() => setEditingList(list)} className="p-1 text-gray-500 hover:text-black cursor-pointer">
-                                <IonIcon icon={pencilOutline} aria-hidden="true" />
-                            </button>
-                        </IonItem>
+                        <IonItemSliding key={list.id}>
+                            <IonItem className={dimmed(n, selected) ? "opacity-50" : undefined}>
+                                <button type="button" aria-pressed={selected} aria-description={dimmed(n, selected) ? NO_MATCHES : undefined}
+                                    onClick={() => onListFilterChange(toggled(listFilter, list.id))}
+                                    className={`flex-1 flex items-center gap-1 text-left text-sm cursor-pointer rounded px-1 py-1 ${selected ? "font-semibold text-black bg-blue-50" : "text-gray-700 hover:text-black"}`}>
+                                    {/* The checkmark, not just the background, shows the selection at a glance. */}
+                                    <IonIcon icon={checkmark} aria-hidden="true" className={selected ? "text-blue-600" : "invisible"} />
+                                    {list.title} <IonBadge color={selected ? "primary" : "light"}>{n}</IonBadge>
+                                </button>
+                                <button type="button" aria-label={`Edit ${list.title}`} onClick={() => setEditingList(list)} className="p-1 text-gray-500 hover:text-black cursor-pointer">
+                                    <IonIcon icon={pencilOutline} aria-hidden="true" />
+                                </button>
+                            </IonItem>
+                            <IonItemOptions side="end">
+                                <IonItemOption color="danger" onClick={() => setSwiped(list)}>Delete</IonItemOption>
+                            </IonItemOptions>
+                        </IonItemSliding>
                     );
                 })}
             </IonList>
+            {swipeError && <p role="alert" className="text-sm text-red-600 mb-2">Couldn't delete the list. Please try again.</p>}
+            <IonAlert
+                isOpen={swiped !== null}
+                header={`Delete ${swiped?.title ?? "this list"}?`}
+                message="Its places stay on the map."
+                onDidDismiss={() => { setSwiped(null); slidingList.current?.closeSlidingItems?.(); }}
+                buttons={[{ text: 'Cancel', role: 'cancel' }, { text: 'Delete', role: 'destructive', handler: () => { if (swiped) deleteSwiped(swiped); } }]}
+            />
 
             <div className="flex items-center justify-between mb-1">
                 <h2 className="text-base font-semibold">Tags</h2>
@@ -142,7 +173,7 @@ const SideBar = ({ tagFilter, onTagFilterChange, listFilter, onListFilterChange,
                     key={editingList === "new" ? "new" : editingList.id}
                     list={editingList === "new" ? undefined : editingList}
                     onClose={() => setEditingList(null)}
-                    onDeleted={id => { if (listFilter.includes(id)) onListFilterChange(listFilter.filter(l => l !== id)); }}
+                    onDeleted={dropList}
                 />
             )}
         </IonContent>

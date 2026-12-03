@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { jsonResponse, stubFetch, type Route } from '../test/fetchStub';
 import { renderWithStore } from '../test/renderWithStore';
-import { findIonButton, findSegmentButton, getSegmentButton, isSegmentSelected } from '../test/ionic';
+import { findIonButton, findSegmentButton, getIonButton, getSegmentButton, isSegmentSelected } from '../test/ionic';
 import { baseApi } from '../state/api/baseApi';
 import { darken, TAG_PALETTE } from '../tagColors';
 import dayjs from 'dayjs';
@@ -26,16 +26,18 @@ const map = vi.hoisted(() => ({
     emit(event: string) { this.handlers.filter(h => h.event === event).forEach(h => h.fn()); },
 }));
 // Ionic's props don't reach its elements in jsdom (they do in browsers), so the sidebar menu is a stand-in that
-// records swipeGesture and exposes close(), the two things Dashboard relies on.
+// records swipeGesture and exposes close(), the two things Dashboard relies on. Overlays and inputs use the shared
+// stand-ins in test/ionicStandIns.
 const menuClose = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@ionic/react', async () => {
     const actual = await vi.importActual<typeof import('@ionic/react')>('@ionic/react');
+    const standIns = await vi.importActual<typeof import('../test/ionicStandIns')>('../test/ionicStandIns');
     const { forwardRef, useImperativeHandle } = await vi.importActual<typeof import('react')>('react');
     const IonMenu = forwardRef<unknown, { children?: ReactNode; swipeGesture?: boolean }>(({ children, swipeGesture }, ref) => {
         useImperativeHandle(ref, () => ({ close: menuClose }));
         return <nav data-testid="sidebar-menu" data-swipe-gesture={String(swipeGesture)}>{children}</nav>;
     });
-    return { ...actual, IonMenu };
+    return { ...actual, ...standIns, IonMenu };
 });
 vi.mock('@vis.gl/react-google-maps', async () => {
     const { useCallback } = await vi.importActual<typeof import('react')>('react');
@@ -129,6 +131,12 @@ const refetchPlaces = async (store: ReturnType<typeof renderWithStore>, count: (
 };
 
 const geolocation = { getCurrentPosition: vi.fn() };
+
+// Clicks a button in the confirm alert with this header.
+const confirmIn = (header: string, button: string) =>
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: header })).getByRole('button', { name: button }));
+// The open tag or list editor, for its Ionic buttons.
+const editorEl = () => screen.getByRole('dialog', { name: /^(Edit tag|Edit list|New list)$/ });
 
 beforeEach(() => {
     placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions.mockImplementation(async ({ input }: { input: string }) => ({
@@ -286,10 +294,11 @@ describe('Place details', () => {
         expect(map.panTo).toHaveBeenCalledWith({ lat: 31, lng: -81 });
     });
 
-    it('keeps the place on screen while the drawer closes', async () => {
+    it('closes the details on Escape or the close button', async () => {
         renderDashboard([detailed]);
         fireEvent.keyDown(await openMarker('Place 1'), { key: 'Escape' });
-        expect(screen.getByText('123 Peachtree St')).toBeInTheDocument(); // still animating out, not blank
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        fireEvent.click(within(await openMarker('Place 1')).getByLabelText('Close'));
         await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
@@ -311,10 +320,9 @@ describe('Place details', () => {
         const { count } = renderDashboard(null, () => (deleted ? [place(2)] : [detailed, place(2)]), {
             'DELETE /api/places/1': () => { deleted = true; return new Response(null, { status: 204 }); },
         });
-        const drawer = within(await openMarker('Place 1'));
-        fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
+        fireEvent.click(getIonButton('Delete', await openMarker('Place 1')));
         expect(count('DELETE', '/api/places/1')).toBe(0);
-        fireEvent.click(drawer.getByRole('button', { name: 'Delete this place?' }));
+        confirmIn('Delete this place?', 'Delete');
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
         expect(count('DELETE', '/api/places/1')).toBe(1);
         expect(count('GET', '/api/places')).toBe(2); // refetched, not reloaded
@@ -323,10 +331,10 @@ describe('Place details', () => {
 
     it("doesn't delete when the confirm is cancelled", async () => {
         const { count } = renderDashboard([detailed]);
-        const drawer = within(await openMarker('Place 1'));
-        fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(drawer.getByRole('button', { name: 'Cancel' }));
-        expect(drawer.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+        fireEvent.click(getIonButton('Delete', await openMarker('Place 1')));
+        confirmIn('Delete this place?', 'Cancel');
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Place 1' })).toBeInTheDocument();
         expect(count('DELETE', '/api/places/1')).toBe(0);
     });
 
@@ -345,107 +353,35 @@ describe('Place details', () => {
             });
         };
 
-        // Like renderVisits, but each visit call waits for release(), so a test can look at focus mid-save.
-        const renderHeldVisits = (start: object = {}) => {
-            let release: () => void = () => {};
-            const held = () => new Promise<void>(resolve => { release = resolve; });
-            let current = place(1, start);
-            const rendered = renderDashboard(null, () => [current], {
-                'POST /api/places/1/visit': async (body) => {
-                    await held();
-                    return (current = { ...current, visited: true, visited_on: (body as { visited_on: string }).visited_on });
-                },
-                'DELETE /api/places/1/visit': async () => {
-                    await held();
-                    return (current = { ...current, visited: false, visited_on: null });
-                },
-            });
-            return { ...rendered, release: () => release() };
-        };
-        const escapeClosesDrawer = async () => {
-            fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-            await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-        };
-
-        it('keeps focus on the visit button while and after a picked date saves, so Escape still closes the drawer', async () => {
-            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            const visitButton = drawer.getByRole('button', { name: 'Visited' });
-            visitButton.focus();
-            fireEvent.click(visitButton);
-            const day = await screen.findByLabelText('1 March 2024');
-            day.focus(); // a keyboard user's Enter lands on the focused day
-            fireEvent.click(day);
-
-            await vi.waitFor(() => expect(count('POST', '/api/places/1/visit')).toBe(1));
-            await vi.waitFor(() => expect(visitButton).toHaveFocus()); // during the save
-            release();
-            expect(await drawer.findByText('Visited Mar 1, 2024')).toBeInTheDocument();
-            expect(drawer.getByRole('button', { name: 'Visited' })).toHaveFocus();
-            await escapeClosesDrawer();
-        });
-
-        it('keeps focus on the same button after Mark not visited, now labelled Mark visited', async () => {
-            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            const visitButton = drawer.getByRole('button', { name: 'Visited' });
-            visitButton.focus();
-            fireEvent.click(visitButton);
-            const clear = (await screen.findByText('Mark not visited')).closest('button')!;
-            clear.focus();
-            fireEvent.click(clear);
-
-            await vi.waitFor(() => expect(count('DELETE', '/api/places/1/visit')).toBe(1));
-            await vi.waitFor(() => expect(visitButton).toHaveFocus()); // during the save
-            release();
-            await vi.waitFor(() => expect(visitButton).toHaveAccessibleName('Mark visited'));
-            expect(visitButton).toHaveFocus(); // the same button, relabelled
-            await escapeClosesDrawer();
-        });
-
-        it("won't reopen the picker while Mark not visited saves, so Escape still closes the drawer afterwards", async () => {
-            const { release, count } = renderHeldVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            const visitButton = drawer.getByRole('button', { name: 'Visited' });
-            visitButton.focus();
-            fireEvent.click(visitButton);
-            fireEvent.click((await screen.findByText('Mark not visited')).closest('button')!);
-            await vi.waitFor(() => expect(count('DELETE', '/api/places/1/visit')).toBe(1));
-
-            fireEvent.click(visitButton); // mid-save: must not reopen the picker (it finishes closing instead)
-            await vi.waitFor(() => expect(screen.queryByLabelText('4 March 2024')).not.toBeInTheDocument());
-
-            release();
-            await vi.waitFor(() => expect(visitButton).toHaveAccessibleName('Mark visited'));
-            await escapeClosesDrawer();
-        });
-
-        it('keeps focus on the button after a one-tap Mark visited, and ignores a second tap while saving', async () => {
-            const { release, count } = renderHeldVisits();
-            const drawer = within(await openMarker('Place 1'));
-            const visitButton = drawer.getByRole('button', { name: 'Mark visited' });
-            visitButton.focus();
-            fireEvent.click(visitButton);
-            await vi.waitFor(() => expect(count('POST', '/api/places/1/visit')).toBe(1));
-            expect(visitButton).toHaveFocus(); // during the save
-            fireEvent.click(visitButton);
-
-            release();
-            await vi.waitFor(() => expect(drawer.getByRole('button', { name: 'Visited' })).toHaveFocus());
-            expect(count('POST', '/api/places/1/visit')).toBe(1);
-            await escapeClosesDrawer();
-        });
-
         it('marks a place visited today in one tap and shows the badge without a reload', async () => {
             const { calls, count } = renderVisits();
             const drawer = within(await openMarker('Place 1'));
-            fireEvent.click(drawer.getByRole('button', { name: 'Mark visited' }));
+            fireEvent.click(getIonButton('Mark visited'));
 
             const label = `Visited ${dayjs().toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
             expect(await drawer.findByText(label)).toBeInTheDocument();
             expect(calls.find(c => c.method === 'POST')?.body).toEqual({ visited_on: today });
             expect(count('GET', '/api/places')).toBe(1); // the returned place is written into the cache, no refetch
-            expect(drawer.queryByRole('button', { name: 'Mark visited' })).not.toBeInTheDocument();
+            expect(drawer.queryByText('Mark visited')).not.toBeInTheDocument();
+        });
+
+        it('ignores a second tap on Mark visited while the first saves', async () => {
+            let release = () => {};
+            let current = place(1);
+            const { count } = renderDashboard(null, () => [current], {
+                'POST /api/places/1/visit': async () => {
+                    await new Promise<void>(resolve => { release = resolve; });
+                    return (current = { ...current, visited: true, visited_on: today });
+                },
+            });
+            await openMarker('Place 1');
+            const button = getIonButton('Mark visited');
+            fireEvent.click(button);
+            await vi.waitFor(() => expect(count('POST', '/api/places/1/visit')).toBe(1));
+            fireEvent.click(button);
+            release();
+            expect(await screen.findByText(/^Visited /)).toBeInTheDocument();
+            expect(count('POST', '/api/places/1/visit')).toBe(1);
         });
 
         it("shows the date in the user's locale, with the year only when it isn't this year", async () => {
@@ -458,66 +394,50 @@ describe('Place details', () => {
             expect(within(await openMarker('Place 1')).getByText('Visited Mar 4, 2024')).toBeInTheDocument();
         });
 
+        // The badge opens an action sheet with the visit's options.
+        const openVisitMenu = async (badge: string) => {
+            fireEvent.click(within(await openMarker('Place 1')).getByRole('button', { name: badge }));
+            return within(await screen.findByRole('menu'));
+        };
+
         it('changes the date to a past day picked from the calendar', async () => {
             const { calls } = renderVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            fireEvent.click(drawer.getByRole('button', { name: 'Visited' }));
-            fireEvent.click(await screen.findByRole('button', { name: '1 March 2024' }));
+            fireEvent.click((await openVisitMenu('Visited Mar 4, 2024')).getByRole('menuitem', { name: 'Change date' }));
+            const picker = await screen.findByRole('dialog', { name: 'Change visit date' });
+            fireEvent.change(within(picker).getByLabelText('Visit date'), { target: { value: '2024-03-01' } });
 
-            expect(await drawer.findByText('Visited Mar 1, 2024')).toBeInTheDocument();
+            expect(await screen.findByText('Visited Mar 1, 2024')).toBeInTheDocument();
             expect(calls.find(c => c.method === 'POST')?.body).toEqual({ visited_on: '2024-03-01' });
+            await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change visit date' })).not.toBeInTheDocument());
         });
 
         it("won't let a future day be picked", async () => {
-            renderVisits({ visited: true, visited_on: today });
-            fireEvent.click(within(await openMarker('Place 1')).getByRole('button', { name: 'Visited' }));
-
-            expect(await screen.findByRole('button', { name: dayjs().format('D MMMM YYYY') })).toBeEnabled();
-            for (let day = dayjs().add(1, 'day'); day.isSame(dayjs(), 'month'); day = day.add(1, 'day')) {
-                // Disabled days and arrows drop out of getByRole's accessible-name lookup, so match their aria-label directly.
-                expect(screen.getByLabelText(day.format('D MMMM YYYY'))).toBeDisabled();
-            }
-            expect(screen.getByLabelText('Next month')).toBeDisabled();
-        });
-
-        it('closes only the date picker on Escape, then the drawer on a second Escape', async () => {
             renderVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            const visitedButton = drawer.getByRole('button', { name: 'Visited' });
-            visitedButton.focus(); // a real click focuses the button; fireEvent.click doesn't
-            fireEvent.click(visitedButton);
-            await screen.findByRole('button', { name: '4 March 2024' });
-            // Focus moves into the picker, so the user's Escape lands there, not on the Visited button.
-            const picker = document.querySelector('.mantine-Popover-dropdown')!;
-            await vi.waitFor(() => expect(picker.contains(document.activeElement)).toBe(true));
-
-            fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-            await vi.waitFor(() => expect(screen.queryByRole('button', { name: '4 March 2024' })).not.toBeInTheDocument());
-            // A closing drawer stays in the DOM while it animates out, so wait past that before checking it stayed.
-            await new Promise(resolve => setTimeout(resolve, 500));
-            expect(screen.getByRole('dialog')).toBeInTheDocument();
-            expect(drawer.getByText('Visited Mar 4, 2024')).toBeInTheDocument();
-            await vi.waitFor(() => expect(visitedButton).toHaveFocus());
-
-            fireEvent.keyDown(visitedButton, { key: 'Escape' });
-            await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+            fireEvent.click((await openVisitMenu('Visited Mar 4, 2024')).getByRole('menuitem', { name: 'Change date' }));
+            expect(await screen.findByLabelText('Visit date')).toHaveAttribute('max', today);
         });
 
         it('removes the badge with Mark not visited', async () => {
             const { count } = renderVisits({ visited: true, visited_on: '2024-03-04' });
-            const drawer = within(await openMarker('Place 1'));
-            fireEvent.click(drawer.getByRole('button', { name: 'Visited' }));
-            fireEvent.click(await screen.findByRole('button', { name: 'Mark not visited' }));
+            fireEvent.click((await openVisitMenu('Visited Mar 4, 2024')).getByRole('menuitem', { name: 'Mark not visited' }));
 
-            expect(await drawer.findByRole('button', { name: 'Mark visited' })).toBeInTheDocument();
-            expect(drawer.queryByText(/^Visited /)).not.toBeInTheDocument();
+            expect(await screen.findByText('Mark visited')).toBeInTheDocument();
+            expect(within(screen.getByRole('dialog', { name: 'Place 1' })).queryByText(/^Visited /)).not.toBeInTheDocument();
             expect(count('DELETE', '/api/places/1/visit')).toBe(1);
+        });
+
+        it('leaves the visit alone when the action sheet is cancelled', async () => {
+            const { count } = renderVisits({ visited: true, visited_on: '2024-03-04' });
+            fireEvent.click((await openVisitMenu('Visited Mar 4, 2024')).getByRole('menuitem', { name: 'Cancel' }));
+            await vi.waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+            expect(screen.getByText('Visited Mar 4, 2024')).toBeInTheDocument();
+            expect(count('POST', '/api/places/1/visit') + count('DELETE', '/api/places/1/visit')).toBe(0);
         });
 
         it('shows an error and no badge when marking visited fails', async () => {
             renderVisits({}, () => jsonResponse(500));
             const drawer = within(await openMarker('Place 1'));
-            fireEvent.click(drawer.getByRole('button', { name: 'Mark visited' }));
+            fireEvent.click(getIonButton('Mark visited'));
 
             expect(await drawer.findByRole('alert')).toHaveTextContent("Couldn't update the visit");
             expect(drawer.queryByText(/^Visited /)).not.toBeInTheDocument();
@@ -526,10 +446,10 @@ describe('Place details', () => {
 
     it('shows an error and keeps the place when the delete fails', async () => {
         renderDashboard([detailed], undefined, { 'DELETE /api/places/1': () => jsonResponse(500) });
-        const drawer = within(await openMarker('Place 1'));
-        fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(drawer.getByRole('button', { name: 'Delete this place?' }));
-        expect(await drawer.findByRole('alert')).toHaveTextContent("Couldn't delete this place");
+        const details = await openMarker('Place 1');
+        fireEvent.click(getIonButton('Delete', details));
+        confirmIn('Delete this place?', 'Delete');
+        expect(await within(details).findByRole('alert')).toHaveTextContent("Couldn't delete this place");
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getAllByTestId('marker')).toHaveLength(1);
     });
@@ -580,7 +500,7 @@ describe('Place form', () => {
             'PATCH /api/places/1': (body) => { notes = (body as { place: { notes: string } }).place.notes; return place(1, { notes }); },
         });
         fireEvent.click((await screen.findAllByTestId('marker'))[0]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        fireEvent.click(await findIonButton('Edit'));
         const notesField = await screen.findByLabelText('Notes');
         expect(notesField).toHaveValue('Old notes');
         expect(screen.getByLabelText('Title')).toHaveValue('Place 1');
@@ -809,7 +729,7 @@ describe('Place form tags', () => {
             'PATCH /api/places/1': () => { placeTags = placeTags.filter(t => t.id === 2); return place(1, { tags: placeTags }); },
         });
         fireEvent.click((await screen.findAllByTestId('marker'))[0]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        fireEvent.click(await findIonButton('Edit'));
         const input = await screen.findByPlaceholderText('Add tags');
         fireEvent.keyDown(input, { key: 'Backspace' }); // removes the last tag, Coffee
         save();
@@ -827,7 +747,7 @@ describe('Place form tags', () => {
             'PATCH /api/places/1': () => place(1),
         });
         fireEvent.click((await screen.findAllByTestId('marker'))[0]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        fireEvent.click(await findIonButton('Edit'));
         await screen.findByPlaceholderText('Add tags');
         addTag('Brunch');
         save();
@@ -885,7 +805,7 @@ describe('Place form tags', () => {
             'PATCH /api/places/1': () => place(1, { list_ids: [7] }),
         });
         fireEvent.click((await screen.findAllByTestId('marker'))[0]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        fireEvent.click(await findIonButton('Edit'));
         fireEvent.keyDown(await screen.findByRole('textbox', { name: 'Lists' }), { key: 'Backspace' }); // removes the last list, Brunch
         save();
 
@@ -971,7 +891,7 @@ describe('Tag filter and management', () => {
         const editor = within(await screen.findByRole('dialog', { name: 'Edit tag' }));
         fireEvent.change(editor.getByLabelText('Name'), { target: { value: 'Espresso' } });
         fireEvent.change(editor.getByLabelText('Color'), { target: { value: '#0055ff' } });
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', editorEl()));
 
         await vi.waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toEqual({ tag: { name: 'Espresso', color: '#0055ff' } }));
         expect(await tagButton('Espresso')).toBeInTheDocument();
@@ -988,7 +908,7 @@ describe('Tag filter and management', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Edit Coffee' }));
         const editor = within(await screen.findByRole('dialog', { name: 'Edit tag' }));
         fireEvent.change(editor.getByLabelText('Name'), { target: { value: 'Bar' } });
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', editorEl()));
         expect(await editor.findByRole('alert')).toHaveTextContent('Name has already been taken');
     });
 
@@ -1002,12 +922,12 @@ describe('Tag filter and management', () => {
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(1));
 
         fireEvent.click(screen.getByRole('button', { name: 'Edit Coffee' }));
-        const editor = within(await screen.findByRole('dialog', { name: 'Edit tag' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+        await screen.findByRole('dialog', { name: 'Edit tag' });
+        fireEvent.click(getIonButton('Delete', editorEl()));
+        confirmIn('Delete this tag?', 'Cancel');
         expect(count('DELETE', '/api/tags/1')).toBe(0);
-        fireEvent.click(editor.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Delete this tag?' }));
+        fireEvent.click(getIonButton('Delete', editorEl()));
+        confirmIn('Delete this tag?', 'Delete');
 
         await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Coffee\b/ })).not.toBeInTheDocument());
         expect(count('DELETE', '/api/tags/1')).toBe(1);
@@ -1100,7 +1020,7 @@ describe('Visited pins and filter', () => {
     it('updates the pin and the counts without a reload when a place is marked visited', async () => {
         const { count } = renderVisited();
         fireEvent.click((await screen.findAllByTestId('marker')).find(m => m.title === 'Place 2')!);
-        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mark visited' }));
+        fireEvent.click(await findIonButton('Mark visited'));
 
         await vi.waitFor(() => expect(pinOf('Place 2').dataset.glyphText).toBe('✓'));
         expect(getSegmentButton('To visit 1')).toBeInTheDocument();
@@ -1120,7 +1040,7 @@ describe('Visited pins and filter', () => {
         fireEvent.click(await findSegmentButton('To visit 2'));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 2', 'Place 3']));
         fireEvent.click(screen.getAllByTestId('marker').find(m => m.title === 'Place 2')!);
-        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mark visited' }));
+        fireEvent.click(await findIonButton('Mark visited'));
 
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 3']));
         expect(placeQueries(calls)).toEqual(['', '?visited=false', '?visited=false']); // only the filtered list refetched
@@ -1208,13 +1128,13 @@ describe('List filter and management', () => {
         });
         fireEvent.click(await screen.findByRole('button', { name: 'New list' }));
         const editor = within(await screen.findByRole('dialog', { name: 'New list' }));
-        expect(editor.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        expect(editor.queryByText('Delete')).not.toBeInTheDocument();
+        fireEvent.click(getIonButton('Save', editorEl()));
         expect(await editor.findByRole('alert')).toHaveTextContent('Title is required');
         expect(count('POST', '/api/lists')).toBe(0);
 
         fireEvent.change(editor.getByLabelText('Title'), { target: { value: 'Weekend' } });
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', editorEl()));
 
         await vi.waitFor(() => expect(calls.find(c => c.method === 'POST')?.body).toEqual({ list: { title: 'Weekend' } }));
         expect(await screen.findByRole('button', { name: 'Weekend 0' })).toBeInTheDocument();
@@ -1237,7 +1157,7 @@ describe('List filter and management', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Edit Brunch' }));
         const editor = within(await screen.findByRole('dialog', { name: 'Edit list' }));
         fireEvent.change(editor.getByLabelText('Title'), { target: { value: 'Sunday brunch' } });
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', editorEl()));
 
         await vi.waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toEqual({ list: { title: 'Sunday brunch' } }));
         expect(await screen.findByRole('button', { name: 'Sunday brunch 1' })).toBeInTheDocument();
@@ -1252,7 +1172,7 @@ describe('List filter and management', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Edit Brunch' }));
         const editor = within(await screen.findByRole('dialog', { name: 'Edit list' }));
         fireEvent.change(editor.getByLabelText('Title'), { target: { value: 'Date night' } });
-        fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+        fireEvent.click(getIonButton('Save', editorEl()));
         expect(await editor.findByRole('alert')).toHaveTextContent('Title has already been taken');
     });
 
@@ -1266,16 +1186,49 @@ describe('List filter and management', () => {
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
 
         fireEvent.click(screen.getByRole('button', { name: 'Edit Date night' }));
-        const editor = within(await screen.findByRole('dialog', { name: 'Edit list' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+        await screen.findByRole('dialog', { name: 'Edit list' });
+        fireEvent.click(getIonButton('Delete', editorEl()));
+        confirmIn('Delete this list?', 'Cancel');
         expect(count('DELETE', '/api/lists/7')).toBe(0);
-        fireEvent.click(editor.getByRole('button', { name: 'Delete' }));
-        fireEvent.click(editor.getByRole('button', { name: 'Delete this list?' }));
+        fireEvent.click(getIonButton('Delete', editorEl()));
+        confirmIn('Delete this list?', 'Delete');
 
         await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Date night \d+$/ })).not.toBeInTheDocument());
         expect(count('DELETE', '/api/lists/7')).toBe(1);
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
+    });
+    // The swipe itself is Ionic's; the test taps the Delete option it reveals.
+    const swipeDelete = (title: string) =>
+        fireEvent.click(within(screen.getAllByText(title).map(el => el.closest('ion-item-sliding')).find(Boolean) as HTMLElement)
+            .getByText('Delete').closest('ion-item-option')!);
+
+    it('deletes a list by swiping its row, after confirming, and clears it from the filter', async () => {
+        let deleted = false;
+        const { count } = renderDashboard(null, placesFor, {
+            'GET /api/lists': () => (deleted ? [listRow(8, 'Brunch', [1])] : defaultLists()),
+            'DELETE /api/lists/7': () => { deleted = true; return new Response(null, { status: 204 }); },
+        });
+        fireEvent.click(await listButton('Date night'));
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
+
+        swipeDelete('Date night');
+        confirmIn('Delete Date night?', 'Cancel');
+        expect(count('DELETE', '/api/lists/7')).toBe(0);
+        swipeDelete('Date night');
+        confirmIn('Delete Date night?', 'Delete');
+
+        await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Date night \d+$/ })).not.toBeInTheDocument());
+        expect(count('DELETE', '/api/lists/7')).toBe(1);
+        await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
+    });
+
+    it('shows an error when a swiped delete fails', async () => {
+        renderDashboard(null, placesFor, { 'GET /api/lists': defaultLists, 'DELETE /api/lists/8': () => jsonResponse(500) });
+        await listButton('Brunch');
+        swipeDelete('Brunch');
+        confirmIn('Delete Brunch?', 'Delete');
+        expect(await screen.findByText("Couldn't delete the list. Please try again.")).toBeInTheDocument();
+        expect(await listButton('Brunch')).toBeInTheDocument();
     });
 });
 
@@ -1312,7 +1265,7 @@ describe('Phone layout', () => {
         renderDashboard([place(1)], undefined, { 'PATCH /api/places/1': () => place(1, { notes: 'New' }) });
         const close = menuClose;
         fireEvent.click(await screen.findByTestId('marker'));
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        fireEvent.click(await findIonButton('Edit'));
         fireEvent.change(await screen.findByLabelText('Notes'), { target: { value: 'New' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
@@ -1331,12 +1284,22 @@ describe('Phone layout', () => {
         expect(await screen.findByRole('dialog')).not.toHaveAttribute('data-full-screen');
     });
 
-    it('opens the place details at full width on a phone', async () => {
+    it('opens the place details as a half-height sheet over the map on a phone', async () => {
         usePhoneWidth();
         renderDashboard([place(1)]);
         fireEvent.click(await screen.findByTestId('marker'));
-        const drawer = await screen.findByRole('dialog');
-        expect(drawer.closest('.mantine-Drawer-root')).toHaveStyle({ '--drawer-size': '100%' });
+        const sheet = await screen.findByRole('dialog', { name: 'Place 1' });
+        expect(sheet).toHaveAttribute('data-breakpoints', '0,0.5,1');
+        expect(sheet).toHaveAttribute('data-initial-breakpoint', '0.5');
+        expect(sheet).not.toHaveClass('side-sheet');
+    });
+
+    it('opens the place details as a side sheet on a desktop', async () => {
+        renderDashboard([place(1)]);
+        fireEvent.click(await screen.findByTestId('marker'));
+        const sheet = await screen.findByRole('dialog', { name: 'Place 1' });
+        expect(sheet).toHaveClass('side-sheet');
+        expect(sheet).not.toHaveAttribute('data-breakpoints');
     });
 });
 
