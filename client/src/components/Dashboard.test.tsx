@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { jsonResponse, stubFetch, type Route } from '../test/fetchStub';
 import { renderWithStore } from '../test/renderWithStore';
+import { findIonButton, findSegmentButton, getSegmentButton, isSegmentSelected } from '../test/ionic';
 import { baseApi } from '../state/api/baseApi';
 import { darken, TAG_PALETTE } from '../tagColors';
 import dayjs from 'dayjs';
@@ -24,6 +25,18 @@ const map = vi.hoisted(() => ({
     },
     emit(event: string) { this.handlers.filter(h => h.event === event).forEach(h => h.fn()); },
 }));
+// Ionic's props don't reach its elements in jsdom (they do in browsers), so the sidebar menu is a stand-in that
+// records swipeGesture and exposes close(), the two things Dashboard relies on.
+const menuClose = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@ionic/react', async () => {
+    const actual = await vi.importActual<typeof import('@ionic/react')>('@ionic/react');
+    const { forwardRef, useImperativeHandle } = await vi.importActual<typeof import('react')>('react');
+    const IonMenu = forwardRef<unknown, { children?: ReactNode; swipeGesture?: boolean }>(({ children, swipeGesture }, ref) => {
+        useImperativeHandle(ref, () => ({ close: menuClose }));
+        return <nav data-testid="sidebar-menu" data-swipe-gesture={String(swipeGesture)}>{children}</nav>;
+    });
+    return { ...actual, IonMenu };
+});
 vi.mock('@vis.gl/react-google-maps', async () => {
     const { useCallback } = await vi.importActual<typeof import('react')>('react');
     return {
@@ -542,7 +555,7 @@ describe('Place form', () => {
         const { calls } = renderDashboard(null, () => (saved ? [place(1), created] : [place(1)]), {
             'POST /api/places': () => { saved = true; return created; },
         });
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         await searchFor("Sammy's Sandwich Shop Atlanta", "Sammy's Sandwich Shop, Atlanta, GA");
         await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue("Sammy's Sandwich Shop"));
         expect(screen.getByText(sammys.formattedAddress)).toBeInTheDocument();
@@ -584,7 +597,7 @@ describe('Place form', () => {
         renderDashboard([], undefined, {
             'POST /api/places': () => jsonResponse(422, { errors: ["Title can't be blank"] }),
         });
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         await searchFor("Sammy's", "Sammy's Sandwich Shop, Atlanta, GA");
         save();
         const form = within(screen.getByRole('dialog', { name: 'Add place' }));
@@ -593,7 +606,7 @@ describe('Place form', () => {
 
     it('requires a location and an http(s) link before saving', async () => {
         const { count } = renderDashboard([]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Somewhere' } });
         fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'ftp://nope' } });
         save();
@@ -613,7 +626,7 @@ describe('Place form', () => {
             renderDashboard(null, () => (saved ? [place(1), place(2), created] : [place(1), place(2)]), {
                 'POST /api/places': () => { saved = true; return created; },
             });
-            fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+            fireEvent.click(await findIonButton('Add place'));
             await searchFor("Sammy's Sandwich Shop Atlanta", "Sammy's Sandwich Shop, Atlanta, GA");
             await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue("Sammy's Sandwich Shop"));
             save();
@@ -666,7 +679,7 @@ describe('Place form location picks', () => {
     });
     const openAndSearch = async () => {
         renderDashboard([]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         const input = screen.getByPlaceholderText('Search for a place');
         await vi.waitFor(() => expect(input).toHaveFocus());
         fireEvent.change(input, { target: { value: 'Sam' } });
@@ -721,7 +734,7 @@ describe('Place form tags', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
     };
     const openAddForm = async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         await searchFor("Sammy's", "Sammy's Sandwich Shop, Atlanta, GA");
         await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue("Sammy's Sandwich Shop"));
     };
@@ -1056,20 +1069,20 @@ describe('Visited pins and filter', () => {
 
     it('shows All / To visit / Visited with counts', async () => {
         renderVisited();
-        expect(await screen.findByRole('radio', { name: 'All 3' })).toBeChecked();
-        expect(screen.getByRole('radio', { name: 'To visit 2' })).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: 'Visited 1' })).toBeInTheDocument();
+        expect(isSegmentSelected(await findSegmentButton('All 3'))).toBe(true);
+        expect(getSegmentButton('To visit 2')).toBeInTheDocument();
+        expect(getSegmentButton('Visited 1')).toBeInTheDocument();
     });
 
     it('filters the map to visited or unvisited places, and back to all', async () => {
         const { calls } = renderVisited();
         expect(await screen.findAllByTestId('marker')).toHaveLength(3);
 
-        fireEvent.click(await screen.findByRole('radio', { name: 'Visited 1' }));
+        fireEvent.click(await findSegmentButton('Visited 1'));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 1']));
-        fireEvent.click(screen.getByRole('radio', { name: 'To visit 2' }));
+        fireEvent.click(getSegmentButton('To visit 2'));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 2', 'Place 3']));
-        fireEvent.click(screen.getByRole('radio', { name: 'All 3' }));
+        fireEvent.click(getSegmentButton('All 3'));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));
 
         expect(placeQueries(calls)).toEqual(['', '?visited=true', '?visited=false']); // "All" is still cached
@@ -1078,7 +1091,7 @@ describe('Visited pins and filter', () => {
     it('combines the visited filter with the tag filter', async () => {
         const { calls } = renderVisited();
         fireEvent.click(await screen.findByRole('button', { name: 'Coffee 2' }));
-        fireEvent.click(await screen.findByRole('radio', { name: 'To visit 2' }));
+        fireEvent.click(await findSegmentButton('To visit 2'));
         await vi.waitFor(() => expect(placeQueries(calls).slice(-1)).toEqual(['?tag_ids[]=1&visited=false']));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 2']));
     });
@@ -1089,28 +1102,28 @@ describe('Visited pins and filter', () => {
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mark visited' }));
 
         await vi.waitFor(() => expect(pinOf('Place 2').dataset.glyphText).toBe('✓'));
-        expect(screen.getByRole('radio', { name: 'To visit 1' })).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: 'Visited 2' })).toBeInTheDocument();
+        expect(getSegmentButton('To visit 1')).toBeInTheDocument();
+        expect(getSegmentButton('Visited 2')).toBeInTheDocument();
         expect(count('GET', '/api/places')).toBe(1);
     });
 
     it('leaves the counts off until places load, so a failed load does not read as zero', async () => {
         renderDashboard(null, () => jsonResponse(500));
-        expect(await screen.findByRole('radio', { name: 'All' })).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: 'To visit' })).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: 'Visited' })).toBeInTheDocument();
+        expect(await findSegmentButton('All')).toBeInTheDocument();
+        expect(getSegmentButton('To visit')).toBeInTheDocument();
+        expect(getSegmentButton('Visited')).toBeInTheDocument();
     });
 
     it('drops a place from "To visit" once it is marked visited, keeping its details open', async () => {
         const { calls } = renderVisited();
-        fireEvent.click(await screen.findByRole('radio', { name: 'To visit 2' }));
+        fireEvent.click(await findSegmentButton('To visit 2'));
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 2', 'Place 3']));
         fireEvent.click(screen.getAllByTestId('marker').find(m => m.title === 'Place 2')!);
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mark visited' }));
 
         await vi.waitFor(() => expect(markerTitles()).toEqual(['Place 3']));
         expect(placeQueries(calls)).toEqual(['', '?visited=false', '?visited=false']); // only the filtered list refetched
-        expect(screen.getByRole('radio', { name: 'Visited 2' })).toBeInTheDocument();
+        expect(getSegmentButton('Visited 2')).toBeInTheDocument();
         // The drawer stays on the place, so the badge confirms what the user did.
         const drawer = within(screen.getByRole('dialog'));
         expect(drawer.getByText(/^Visited /)).toBeInTheDocument();
@@ -1262,63 +1275,56 @@ describe('List filter and management', () => {
 
 describe('Phone layout', () => {
     const desktopMatchMedia = window.matchMedia;
-    // Mantine's useMediaQuery reads matchMedia; matching every max-width query puts us below the sm breakpoint.
+    // useIsPhone reads matchMedia; matching every max-width query puts us below the md breakpoint.
     const usePhoneWidth = () => {
         window.matchMedia = (query: string) => ({ ...desktopMatchMedia(query), matches: query.includes('max-width') });
     };
     afterEach(() => { window.matchMedia = desktopMatchMedia; });
 
-    it('opens and closes the navigation from the burger', async () => {
+    // The sidebar is an IonMenu; on a phone it slides over the map, so map choices close it.
+    it("doesn't let a sideways pan on the map open the menu", async () => {
         renderDashboard([]);
-        const burger = await screen.findByRole('button', { name: 'Toggle navigation' });
-        expect(burger).toHaveAttribute('aria-expanded', 'false');
-        fireEvent.click(burger);
-        expect(burger).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.click(burger);
-        expect(burger).toHaveAttribute('aria-expanded', 'false');
+        expect(await screen.findByTestId('sidebar-menu')).toHaveAttribute('data-swipe-gesture', 'false');
     });
 
-    it('closes the navigation after picking a list, but not a tag', async () => {
+    it('closes the menu after picking a list, but not a tag', async () => {
         renderDashboard([place(1)], undefined, { 'GET /api/tags': () => [{ ...tag, places_count: 0 }] });
-        const burger = await screen.findByRole('button', { name: 'Toggle navigation' });
-        fireEvent.click(burger);
+        const close = menuClose;
 
         fireEvent.click(await screen.findByRole('button', { name: /^Coffee\b/ }));
-        expect(burger).toHaveAttribute('aria-expanded', 'true'); // tags are multi-select, so stay open
+        expect(close).not.toHaveBeenCalled(); // tags are multi-select, so it stays open
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Brunch 0' }));
-        expect(burger).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(await screen.findByRole('button', { name: /^Brunch\b/ }));
+        expect(close).toHaveBeenCalledOnce();
     });
 
-    it('closes the navigation after picking a visited filter', async () => {
+    it('closes the menu after picking a visited filter', async () => {
         renderDashboard([place(1)]);
-        const burger = await screen.findByRole('button', { name: 'Toggle navigation' });
-        fireEvent.click(burger);
-        fireEvent.click(await screen.findByRole('radio', { name: 'Visited 0' }));
-        expect(burger).toHaveAttribute('aria-expanded', 'false');
+        const close = menuClose;
+        fireEvent.click(await findSegmentButton('Visited 0'));
+        expect(close).toHaveBeenCalledOnce();
     });
 
-    it('closes the navigation after saving a place', async () => {
+    it('closes the menu after saving a place', async () => {
         renderDashboard([place(1)], undefined, { 'PATCH /api/places/1': () => place(1, { notes: 'New' }) });
-        const burger = await screen.findByRole('button', { name: 'Toggle navigation' });
-        fireEvent.click(burger);
+        const close = menuClose;
         fireEvent.click(await screen.findByTestId('marker'));
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
         fireEvent.change(await screen.findByLabelText('Notes'), { target: { value: 'New' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-        await vi.waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'false'));
+        await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
     });
 
     it('opens the place form full screen on a phone', async () => {
         usePhoneWidth();
         renderDashboard([]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         expect(await screen.findByRole('dialog')).toHaveAttribute('data-full-screen');
     });
 
     it("doesn't open the place form full screen on a desktop", async () => {
         renderDashboard([]);
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         expect(await screen.findByRole('dialog')).not.toHaveAttribute('data-full-screen');
     });
 
@@ -1366,7 +1372,7 @@ describe('Filters in the URL', () => {
         fireEvent.click(await button('Coffee'));
         fireEvent.click(await button('Bar'));
         fireEvent.click(await button('Date night'));
-        fireEvent.click(await screen.findByRole('radio', { name: /^To visit/ }));
+        fireEvent.click(await findSegmentButton(/^To visit/));
 
         await vi.waitFor(() => expect(search()).toBe('?tags=1,2&lists=7&visited=to-visit'));
         expect(screen.getByTestId('location')).toHaveAttribute('data-nav', 'REPLACE');
@@ -1379,7 +1385,7 @@ describe('Filters in the URL', () => {
         expect(placeQueries(calls)).toContain('?tag_ids[]=1&list_id=7&visited=true');
         expect(await button('Coffee')).toHaveAttribute('aria-pressed', 'true');
         expect(await button('Date night')).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('radio', { name: /^Visited/ })).toBeChecked();
+        expect(isSegmentSelected(getSegmentButton(/^Visited/))).toBe(true);
     });
 
     it('drops tags, lists and visited values the user does not have from the URL', async () => {
@@ -1387,7 +1393,7 @@ describe('Filters in the URL', () => {
         await vi.waitFor(() => expect(search()).toBe('?tags=1'));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(2));
         expect(await button('Date night')).toHaveAttribute('aria-pressed', 'false');
-        expect(screen.getByRole('radio', { name: /^All/ })).toBeChecked();
+        expect(isSegmentSelected(getSegmentButton(/^All/))).toBe(true);
     });
 
     it('keeps both changes when two filters change before a re-render', async () => {
@@ -1414,7 +1420,7 @@ describe('Filters in the URL', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
         fireEvent.click(await button('Date night'));
-        fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+        fireEvent.click(getSegmentButton(/^All/));
 
         await vi.waitFor(() => expect(search()).toBe(''));
         await vi.waitFor(() => expect(screen.getAllByTestId('marker')).toHaveLength(3));

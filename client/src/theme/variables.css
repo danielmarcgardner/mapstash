@@ -11,3 +11,17 @@
   --ion-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji";
 }
+
+/* Keep labels as written ("Add place", "All 5"), not uppercased as Ionic's Material mode does. */
+ion-button,
+ion-segment-button {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Three segment options must fit a phone-width sidebar without truncating. */
+ion-segment-button {
+  --padding-start: 4px;
+  --padding-end: 4px;
+  min-width: 0;
+}

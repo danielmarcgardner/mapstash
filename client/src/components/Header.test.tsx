@@ -1,27 +1,35 @@
-import { AppShell } from '@mantine/core';
 import { fireEvent, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import { makeStore } from '../state/store';
 import { loginSuccess } from '../state/slices/authSlice';
 import { jsonResponse, stubFetch } from '../test/fetchStub';
 import { renderWithStore } from '../test/renderWithStore';
+import { findIonButton } from '../test/ionic';
+
+// Ionic presents popovers through a global overlay stack that outlives each test in jsdom, so a later test's popover
+// never opens. The stand-in shows its content while isOpen, which is all Header relies on.
+vi.mock('@ionic/react', async () => {
+    const actual = await vi.importActual<typeof import('@ionic/react')>('@ionic/react');
+    const IonPopover = ({ isOpen, children }: { isOpen: boolean; children?: ReactNode }) =>
+        isOpen ? <div role="dialog" aria-label="Account">{children}</div> : null;
+    return { ...actual, IonPopover };
+});
 
 const user = { id: 1, email: 'a@b.co', first_name: 'ada', last_name: 'lovelace' };
 
-const renderHeader = (onAddPlace = vi.fn(), { navOpened = false, onToggleNav = vi.fn() } = {}) => {
+const renderHeader = (onAddPlace = vi.fn()) => {
     const store = makeStore();
     store.dispatch(loginSuccess({ user, token: 'abc' }));
-    renderWithStore(
-        <AppShell header={{ height: 60 }}><Header onAddPlace={onAddPlace} navOpened={navOpened} onToggleNav={onToggleNav} /></AppShell>,
-        store,
-    );
+    renderWithStore(<Header onAddPlace={onAddPlace} />, store);
     return store;
 };
 
+// The account button shows the initials and opens a popover with Log out.
 const logOut = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
+    fireEvent.click(await findIonButton('AL'));
+    fireEvent.click(await screen.findByText('Log out'));
 };
 
 afterEach(() => {
@@ -67,23 +75,16 @@ describe('Header', () => {
         stubFetch({ 'GET /api/users/me': () => user });
         const onAddPlace = vi.fn();
         renderHeader(onAddPlace);
-        fireEvent.click(await screen.findByRole('button', { name: 'Add place' }));
+        fireEvent.click(await findIonButton('Add place'));
         expect(onAddPlace).toHaveBeenCalledOnce();
     });
 
-    it('shows the burger as expanded when the navigation is open', async () => {
-        stubFetch({ 'GET /api/users/me': () => user });
-        renderHeader(vi.fn(), { navOpened: true });
-        expect(await screen.findByRole('button', { name: 'Toggle navigation' })).toHaveAttribute('aria-expanded', 'true');
-    });
 
-    it('toggles the navigation from the burger', async () => {
+    it('opens the account popover with Log out', async () => {
         stubFetch({ 'GET /api/users/me': () => user });
-        const onToggleNav = vi.fn();
-        renderHeader(vi.fn(), { onToggleNav });
-        const burger = await screen.findByRole('button', { name: 'Toggle navigation' });
-        expect(burger).toHaveAttribute('aria-expanded', 'false');
-        fireEvent.click(burger);
-        expect(onToggleNav).toHaveBeenCalledOnce();
+        renderHeader();
+        expect(screen.queryByText('Log out')).not.toBeInTheDocument();
+        fireEvent.click(await findIonButton('AL'));
+        expect(await screen.findByRole('dialog', { name: 'Account' })).toHaveTextContent('Log out');
     });
 });

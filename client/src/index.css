@@ -5,4 +5,5 @@
 @import "@ionic/react/css/normalize.css" layer(ionic);
 @import "@ionic/react/css/structure.css" layer(ionic);
 @import "@ionic/react/css/typography.css" layer(ionic);
+@import "@ionic/react/css/padding.css" layer(ionic);
 @import "tailwindcss";

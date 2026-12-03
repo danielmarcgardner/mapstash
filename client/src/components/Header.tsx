@@ -1,18 +1,23 @@
-import { AppShell, Group, Avatar, Burger, Button, Input, Menu, Title, UnstyledButton } from "@mantine/core";
-import { IconLogout, IconPlus, IconSearch } from "@tabler/icons-react";
+import { useState } from "react";
+import { IonButton, IonButtons, IonHeader, IonIcon, IonItem, IonList, IonMenuButton, IonPopover, IonSearchbar, IonTitle, IonToolbar } from "@ionic/react";
+import { add, logOutOutline } from "ionicons/icons";
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useGetCurrentUserQuery, useLogoutMutation } from '../state/api/authApi';
 import { endSession } from '../state/api/baseApi';
 import { LOGIN } from '../constants/routes';
+import { SIDEBAR_MENU } from '../constants/menus';
 
-type Props = { onAddPlace: () => void; navOpened: boolean; onToggleNav: () => void };
+type Props = { onAddPlace: () => void };
 
-const Header = ({ onAddPlace, navOpened, onToggleNav }: Props) => {
+const Header = ({ onAddPlace }: Props) => {
     const { data: currentUser } = useGetCurrentUserQuery();
     const [logout] = useLogoutMutation();
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    // The click event anchors the popover under the account button.
+    const [accountEvent, setAccountEvent] = useState<Event | undefined>();
+    const accountOpen = accountEvent !== undefined;
 
     // charAt returns '' for an empty name, so a blank profile shows '?' rather than "undefined".
     const userInitials = currentUser
@@ -20,6 +25,7 @@ const Header = ({ onAddPlace, navOpened, onToggleNav }: Props) => {
         : '??';
 
     const handleLogout = async () => {
+        setAccountEvent(undefined);
         try {
             await logout().unwrap(); // revokes the token on the server
         } catch {
@@ -31,38 +37,39 @@ const Header = ({ onAddPlace, navOpened, onToggleNav }: Props) => {
     };
 
     return (
-    <AppShell.Header className="flex items-center justify-between px-4 border-b border-gray-200 bg-white">
-        <Group gap="xs" wrap="nowrap">
-            <Burger opened={navOpened} onClick={onToggleNav} hiddenFrom="sm" size="sm"
-                aria-label="Toggle navigation" aria-expanded={navOpened} />
-            <Title order={3}>MapStash</Title>
-        </Group>
-        <Group gap="sm" wrap="nowrap">
-            <Button leftSection={<IconPlus size={16} />} onClick={onAddPlace}>Add place</Button>
-            <Input
-                leftSection={<IconSearch size={16} />}
-                placeholder="Search places"
-                className="w-64"
-                visibleFrom="sm"
-                disabled={true}
-            />
-            <Menu position="bottom-end">
-                <Menu.Target>
-                    <UnstyledButton aria-label="Account menu">
-                        <Avatar color="cyan" radius="xl">
+        <IonHeader>
+            <IonToolbar>
+                <IonButtons slot="start">
+                    {/* Shown only when the split pane has collapsed the sidebar into a menu (phones). */}
+                    <IonMenuButton menu={SIDEBAR_MENU} autoHide />
+                </IonButtons>
+                <IonTitle>MapStash</IonTitle>
+                <div slot="end" className="hidden md:block w-64">
+                    {/* Search isn't built yet; it stays visible but disabled, as before. */}
+                    <IonSearchbar placeholder="Search places" disabled />
+                </div>
+                <IonButtons slot="end">
+                    <IonButton fill="solid" color="primary" onClick={onAddPlace}>
+                        <IonIcon slot="start" icon={add} />
+                        Add place
+                    </IonButton>
+                    <IonButton aria-label="Account menu" onClick={e => setAccountEvent(e.nativeEvent)}>
+                        <span className="flex items-center justify-center w-8 h-8 rounded-full bg-cyan-100 text-cyan-800 text-sm font-semibold">
                             {userInitials}
-                        </Avatar>
-                    </UnstyledButton>
-                </Menu.Target>
-                <Menu.Dropdown>
-                    <Menu.Item leftSection={<IconLogout size={16} />} onClick={handleLogout}>
-                        Log out
-                    </Menu.Item>
-                </Menu.Dropdown>
-            </Menu>
-        </Group>
-    </AppShell.Header>
+                        </span>
+                    </IonButton>
+                </IonButtons>
+                <IonPopover isOpen={accountOpen} event={accountEvent} onDidDismiss={() => setAccountEvent(undefined)}>
+                    <IonList lines="none">
+                        <IonItem button detail={false} onClick={handleLogout}>
+                            <IonIcon slot="start" icon={logOutOutline} />
+                            Log out
+                        </IonItem>
+                    </IonList>
+                </IonPopover>
+            </IonToolbar>
+        </IonHeader>
     );
-}
+};
 
 export default Header;
