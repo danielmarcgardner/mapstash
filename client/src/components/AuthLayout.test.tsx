@@ -21,4 +21,10 @@ describe('AuthLayout', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Go' }));
         expect(onSubmit).toHaveBeenCalledOnce();
     });
+
+    it('has its own submit button, so Enter in a field submits even though the visible button is an IonButton', () => {
+        render(<AuthLayout title="Log In" onSubmit={vi.fn()}><input aria-label="Email" /></AuthLayout>);
+        const form = screen.getByLabelText('Email').closest('form')!;
+        expect(form.querySelector('button[type=submit]')).not.toBeNull();
+    });
 });
